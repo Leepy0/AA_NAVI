@@ -75,7 +75,7 @@ jobs:
         env:
           AA_NAVI_KEYSTORE: ${{ steps.signing.outputs.keystore }}
           AA_NAVI_KEYSTORE_PASSWORD: ${{ secrets.AA_NAVI_KEYSTORE_PASSWORD }}
-        run: ./gradlew --no-configuration-cache :app:testDebugUnitTest :app:assembleRelease
+        run: ./gradlew --no-configuration-cache :app:testGithubDebugUnitTest :app:assembleGithubRelease :app:bundlePlayRelease
 
       - name: Upload test reports
         if: failure()
@@ -92,8 +92,18 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AA_NAVI-${{ github.sha }}
-          path: app/build/outputs/apk/release/*.apk
+          path: app/build/outputs/apk/github/release/*.apk
           retention-days: 14
+          if-no-files-found: error
+
+      # Google Play Console에 직접 올릴 파일. 서명 키가 없으면 Play가 받지 않으므로 만들지 않는다.
+      - name: Upload Play bundle
+        if: steps.signing.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AA_NAVI-play-${{ github.sha }}
+          path: app/build/outputs/bundle/playRelease/*.aab
+          retention-days: 30
           if-no-files-found: error
 
       - name: Decide release
@@ -130,7 +140,7 @@ jobs:
           VERSION: ${{ steps.release.outputs.version }}
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release.apk"
+          APK="app/build/outputs/apk/github/release/app-github-release.apk"
           # 서명이 깨졌으면 여기서 실패한다. 인증서 지문을 로그에 남겨 키가 바뀌지 않았는지 확인할 수 있게 한다.
           "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs "$APK" > "$RUNNER_TEMP/certs.txt"
           grep -E 'Signer #1 certificate (DN|SHA-256)' "$RUNNER_TEMP/certs.txt" || true

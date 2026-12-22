@@ -23,6 +23,7 @@ import kotlin.concurrent.thread
 
 /** 휴대폰 화면: 목적지 지정, 휴대폰에서 직접 내비 호출, 업데이트, 시험 기록 보기 */
 class MainActivity : Activity() {
+    private val updateUi = UpdateUi(this)
     private lateinit var log: TextView
     private lateinit var current: TextView
     private lateinit var name: EditText
@@ -51,7 +52,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 48, 48, 48)
             addView(TextView(this@MainActivity).apply { text = "현재 버전 $version" })
-            addView(button("업데이트 확인") { checkUpdate(manual = true) })
+            if (updateUi.available) addView(button("업데이트 확인") { updateUi.check() })
 
             addView(current)
             addView(query)
@@ -76,10 +77,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refresh()
-        if (!Updater.autoChecked) {
-            Updater.autoChecked = true
-            checkUpdate(manual = false)
-        }
+        updateUi.autoCheck()
     }
 
     private fun refresh() {
@@ -139,44 +137,6 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         if (requestCode == REQ_LOCATION && grantResults.any { it == PackageManager.PERMISSION_GRANTED }) useCurrentLocation()
-    }
-
-    /** 자동 확인은 새 버전이 있을 때만 알린다. 수동 확인은 결과를 모두 알린다. */
-    private fun checkUpdate(manual: Boolean) {
-        if (manual) toast("업데이트 확인 중…")
-        thread {
-            val result = runCatching { Updater.check(Updater.currentCode(this)) }
-            runOnUiThread {
-                if (isFinishing) return@runOnUiThread
-                result.onSuccess { info ->
-                    when {
-                        info != null -> AlertDialog.Builder(this)
-                            .setTitle("새 버전 ${info.version}")
-                            .setMessage(info.notes.ifBlank { "변경 내용 없음" })
-                            .setPositiveButton("설치") { _, _ -> installUpdate(info) }
-                            .setNegativeButton("나중에", null)
-                            .show()
-                        manual -> toast("최신 버전입니다")
-                    }
-                }.onFailure { if (manual) toast("업데이트 확인 실패: ${it.message}") }
-            }
-        }
-    }
-
-    private fun installUpdate(info: Updater.Info) {
-        if (!Updater.canInstall(this)) {
-            toast("이 앱의 '알 수 없는 앱 설치'를 허용한 뒤 다시 확인하세요")
-            startActivity(Updater.installPermissionIntent(this))
-            return
-        }
-        toast("${info.version} 받는 중…")
-        thread {
-            val apk = runCatching { Updater.download(this, info) }
-            runOnUiThread {
-                apk.onSuccess { Updater.install(this, it) }
-                    .onFailure { toast("업데이트 받기 실패: ${it.message}") }
-            }
-        }
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()

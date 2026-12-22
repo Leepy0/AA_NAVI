@@ -4,7 +4,7 @@
   python3 scripts/release_manifest.py code 0.2.0
       → versionCode 출력(200). app/build.gradle.kts와 같은 규칙: major*10000 + minor*100 + patch.
 
-  python3 scripts/release_manifest.py prepare --apk app/build/outputs/apk/release/app-release.apk \\
+  python3 scripts/release_manifest.py prepare --apk app/build/outputs/apk/github/release/app-github-release.apk \\
       --version 0.2.0 --repo Leepy0/AA_NAVI --dist dist --notes-out notes.md
       → dist/AA_NAVI.apk, dist/AA_NAVI.apk.sha256, dist/AA_NAVI.json(매니페스트), notes.md(릴리스 본문)
 

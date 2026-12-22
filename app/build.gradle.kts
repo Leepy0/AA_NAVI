@@ -42,6 +42,13 @@ android {
         }
     }
 
+    // github: GitHub Releases APK(자체 업데이트 포함). play: Google Play AAB(자체 업데이트와 설치 권한 없음).
+    flavorDimensions += "store"
+    productFlavors {
+        create("github") { dimension = "store" }
+        create("play") { dimension = "store" }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")

@@ -8,6 +8,14 @@ Android Auto 연결 직후 AA 화면에 목적지 추천 팝업을 띄우고, �
 2. Android Auto 설정 → 버전 항목 10번 탭 → 개발자 설정 → **알 수 없는 출처** 켜기.
 3. 휴대폰에서 앱을 한 번 열고 알림 권한 허용. 앱 프로세스가 살아 있어야 연결을 감지한다.
 
+### Google Play 내부 테스트
+
+실차의 차 화면 기능은 Google Play로 설치한 앱에서만 허용된다([Android 문서](https://developer.android.com/training/cars/testing)). Play에는 자체 업데이트를 뺀 `play` 빌드를 올린다.
+
+1. Actions 실행 결과의 `AA_NAVI-play-<커밋>` 아티팩트를 받아 압축을 풀면 `.aab`가 나온다. 로컬 빌드는 `./gradlew :app:bundlePlayRelease`.
+2. Play Console의 내부 테스트 트랙에 `.aab`를 올린다. 올릴 때마다 `versionName`이 이전보다 높아야 한다.
+3. GitHub에서 받은 앱은 서명이 달라 덮어쓸 수 없다. 먼저 삭제한 뒤 Play 테스트 링크로 설치한다.
+
 ## 시험 항목
 
 | # | 어디서 | 무엇을 | 확인할 것 |
