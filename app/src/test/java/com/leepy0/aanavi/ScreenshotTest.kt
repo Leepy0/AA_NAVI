@@ -63,7 +63,7 @@ class ScreenshotTest {
         ),
         hidden = listOf(PlaceRow(MART.copy(hidden = true), "지금까지 3번 감")),
         record = Result.success(
-            Record(HitRate(40, 30, 36), HitRate(12, 9, 11), listOf(DriveRow(WORK, "오늘 오전 8:12 · 팝업 1순위"), DriveRow(HOME, "어제 오후 7:40 · 도착 위치로 기록")))
+            Record(HitRate(40, 30, 36), HitRate(12, 9, 11), listOf(DriveRow(WORK, "오늘 오전 8:12 · 1순위로 추천"), DriveRow(HOME, "어제 오후 7:40 · 도착 위치로 기록")))
         ),
         timing = "Android Auto 연결 → 팝업 요청: 210ms",
         version = "0.3.0",

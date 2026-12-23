@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -68,7 +69,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
@@ -130,13 +133,15 @@ data class UiState(
     val canUpdate: Boolean = false,
     /** 끝나기를 기다리는 일 */
     val busy: Busy? = null,
+    /** 장소를 추가하지 못한 이유 */
+    val note: String? = null,
 )
 
 enum class Busy { LOCATING, SEARCHING }
 
 /** 한 번 묻고 답을 받는 대화상자 */
 sealed interface Ask {
-    class Choose(val title: String, val options: List<Pair<String, Int?>>, val onPick: (Int) -> Unit) : Ask
+    class Choose(val title: String, val options: List<Pair<String, Int?>>, val current: Int = -1, val onPick: (Int) -> Unit) : Ask
     class Name(val title: String, val initial: String, val detail: String? = null, val onSave: (String) -> Unit) : Ask
     class Confirm(val title: String, val message: String, val action: String, val cancel: String = "취소", val danger: Boolean = false, val onConfirm: () -> Unit) : Ask
 }
@@ -293,17 +298,17 @@ private fun Problem(item: SetupItem) = Surface(
 
 @Composable
 private fun Places(state: UiState, actions: AppActions) {
-    var query by rememberSaveable { mutableStateOf("") }
+    // 장소가 추가되면 비우고, 실패하면 고쳐서 다시 찾을 수 있게 남긴다.
+    var query by rememberSaveable(state.places.size + state.hidden.size) { mutableStateOf("") }
     val search = {
         if (query.isNotBlank()) {
             actions.search(query.trim())
-            query = ""
         }
     }
     OutlinedTextField(
         query, { query = it },
         Modifier.fillMaxWidth().padding(bottom = 12.dp),
-        placeholder = { Text("주소나 장소 이름으로 추가") },
+        placeholder = { Text("주소나 장소 이름") },
         trailingIcon = {
             if (state.busy == Busy.SEARCHING) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
             else IconButton(search) { Icon(painterResource(R.drawable.ic_search), "검색") }
@@ -319,6 +324,13 @@ private fun Places(state: UiState, actions: AppActions) {
         else Icon(painterResource(R.drawable.ic_here), null, Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text(if (locating) "위치 찾는 중…" else "지금 위치 추가")
+    }
+    state.note?.let {
+        Row(Modifier.padding(start = 4.dp, top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
+            Spacer(Modifier.width(8.dp))
+            Text(it, style = MaterialTheme.typography.bodyMedium)
+        }
     }
     Section("추천하는 곳")
     if (state.places.isEmpty()) Panel { Muted("저장한 곳이 없습니다. 같은 자리에 세 번 주차하면 앱이 알아서 저장합니다.", Modifier.padding(16.dp)) }
@@ -476,14 +488,15 @@ private fun AskDialog(ask: Ask, done: () -> Unit) {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     ask.options.forEachIndexed { i, (label, icon) ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { done(); ask.onPick(i) }.heightIn(min = 48.dp).padding(vertical = 8.dp),
+                            Modifier.fillMaxWidth().selectable(i == ask.current) { done(); ask.onPick(i) }.heightIn(min = 48.dp).padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (icon != null) {
                                 Icon(painterResource(icon), null)
                                 Spacer(Modifier.width(16.dp))
                             }
-                            Text(label, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                            if (i == ask.current) Icon(painterResource(R.drawable.ic_ok), null, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }

@@ -53,7 +53,7 @@ def first():
     print('focused',[e.get('text') for e in nodes() if e.get('focused')=='true'])
     if find('저장',True):
         sh('input text Station'); shot('name-typed'); tap('저장',exact=True); shot('places-one')
-    tap('주소나 장소 이름'); shot('search-keyboard'); sh('input text Gangnam%sStation'); sh('input keyevent 66'); time.sleep(5); shot('search-result'); sh('input keyevent 4'); time.sleep(1); sh('input keyevent 4')
+    tap('주소나 장소 이름'); shot('search-keyboard'); sh('input text Gangnam%sStation'); sh('input keyevent 66'); time.sleep(5); shot('search-result'); sh('input keyevent 4'); time.sleep(1); shot('search-note'); tap('지금 위치 추가'); time.sleep(3); shot('dup-name'); tap('취소',exact=True); start()
 def seed():
     sh(f'am force-stop {P}')
     now=int(time.time()*1000); H=(37.5000,127.0000); W=(37.5665,126.9780); G=(37.5400,127.0500); X=(37.5172,127.0473); M=(37.5200,127.0300)

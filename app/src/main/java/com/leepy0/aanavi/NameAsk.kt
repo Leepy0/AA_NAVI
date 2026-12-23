@@ -95,7 +95,7 @@ object NameAsk {
         val n = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_pin)
             .setContentTitle("${place.name}, 어떤 곳인가요?")
-            .setContentText(if (place.auto) "자주 주차해서 저장했습니다. 이름을 정해 주세요" else "차에서 저장했습니다. 이름을 정해 주세요")
+            .setContentText(if (place.auto) "자주 주차해서 저장한 곳입니다" else "차에서 저장한 곳입니다")
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setLocalOnly(true)

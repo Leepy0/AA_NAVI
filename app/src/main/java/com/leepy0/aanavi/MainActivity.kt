@@ -197,8 +197,10 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     override fun pickIcon(p: Place) {
-        val icons = PlaceIcon.entries
-        ask = Ask.Choose("아이콘 바꾸기", icons.map { it.label to it.res }) { i ->
+        // 많이 쓰는 것부터. 이름으로 짐작하는 순서(PlaceIcon)와는 다르다.
+        val first = listOf(PlaceIcon.HOME, PlaceIcon.WORK)
+        val icons = first + (PlaceIcon.entries - first.toSet())
+        ask = Ask.Choose("아이콘 바꾸기", icons.map { it.label to it.res }, icons.indexOf(p.shownIcon)) { i ->
             PlaceStore.put(this, p.copy(icon = icons[i]))
             refresh()
         }
@@ -237,7 +239,7 @@ class MainActivity : ComponentActivity(), AppActions {
             val trip = past[leg.trip]
             val how = when {
                 trip.picked != leg.dest -> "도착 위치로 기록"
-                (trip.pickedRank ?: 0) > 0 -> "팝업 ${trip.pickedRank}순위"
+                (trip.pickedRank ?: 0) > 0 -> "${trip.pickedRank}순위로 추천"
                 else -> "목록에서 고름"
             }
             byKey[leg.dest]?.let { DriveRow(it, "${dayAndTime(leg.at, zone)} · $how") }
@@ -262,7 +264,7 @@ class MainActivity : ComponentActivity(), AppActions {
         if (!granted(Manifest.permission.BLUETOOTH_CONNECT)) return ask(Manifest.permission.BLUETOOTH_CONNECT)
         val bonded = runCatching { getSystemService(BluetoothManager::class.java)?.adapter?.bondedDevices.orEmpty().toList() }
             .getOrDefault(emptyList())
-        if (bonded.isEmpty()) return toast("휴대폰에 등록된 블루투스 기기가 없습니다. 차와 블루투스를 먼저 연결한 뒤 다시 눌러 주세요")
+        if (bonded.isEmpty()) return toast("등록된 블루투스 기기가 없습니다. 차와 블루투스를 연결한 뒤 다시 누르세요")
         ask = Ask.Choose("어느 것이 차인가요?", bonded.map { (it.name ?: it.address) to null }) { i -> associate(bonded[i]) }
     }
 
@@ -376,7 +378,9 @@ class MainActivity : ComponentActivity(), AppActions {
 
     /** 차 화면에 나올 이름을 정한 뒤 저장한다. */
     private fun askNameAndAdd(suggested: String, lat: Double, lng: Double, address: String? = null) {
-        ask = Ask.Name("장소 이름", suggested, address) { text ->
+        val near = PlaceStore.places(this).filter { meters(it.at, LatLng(lat, lng)) <= Trips.NEAR_METERS }.minByOrNull { meters(it.at, LatLng(lat, lng)) }
+        val detail = listOfNotNull(address, near?.let { "바로 근처에 '${it.name}'이(가) 이미 있습니다." }).joinToString("\n").ifEmpty { null }
+        ask = Ask.Name("장소 이름", suggested, detail) { text ->
             val p = Place(PlaceCodec.clean(text), lat, lng)
             PlaceStore.put(this, p)
             TestLog.add(this, "목적지 추가: ${p.name} ${p.key}")
@@ -388,7 +392,7 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun search(text: String) {
         PlaceCodec.parseLatLng(text)?.let { (lat, lng) -> return askNameAndAdd("", lat, lng) }
         if (!Geocoder.isPresent()) return toast("이 휴대폰은 주소 검색을 지원하지 않습니다")
-        state = state.copy(busy = Busy.SEARCHING)
+        state = state.copy(busy = Busy.SEARCHING, note = null)
         thread {
             val found = runCatching {
                 @Suppress("DEPRECATION")
@@ -397,9 +401,9 @@ class MainActivity : ComponentActivity(), AppActions {
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 state = state.copy(busy = null)
-                val results = found.getOrElse { return@runOnUiThread toast("검색하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요") }
+                val results = found.getOrElse { return@runOnUiThread note("검색하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.") }
                 when (results.size) {
-                    0 -> toast("검색 결과가 없습니다. 도로명 주소로 다시 검색해 보세요")
+                    0 -> note("'$text' 검색 결과가 없습니다. 도로명 주소로 다시 검색해 보세요.")
                     1 -> askNameAndAdd(text, results[0].latitude, results[0].longitude, results[0].label())
                     else -> ask = Ask.Choose("어느 곳인가요?", results.map { it.label() to null }) { i ->
                         askNameAndAdd(text, results[i].latitude, results[i].longitude, results[i].label())
@@ -416,10 +420,10 @@ class MainActivity : ComponentActivity(), AppActions {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
             return
         }
-        state = state.copy(busy = Busy.LOCATING)
+        state = state.copy(busy = Busy.LOCATING, note = null)
         Loc.request(this, onFail = {
             state = state.copy(busy = null)
-            if (!isFinishing) toast("위치를 찾지 못했습니다. 휴대폰의 위치가 켜져 있는지 확인하고 다시 눌러 주세요")
+            note("위치를 찾지 못했습니다. 휴대폰의 위치가 켜져 있는지 확인하고 다시 눌러 주세요.")
         }) {
             state = state.copy(busy = null)
             if (!isFinishing) askNameAndAdd("", it.lat, it.lng)
@@ -428,7 +432,7 @@ class MainActivity : ComponentActivity(), AppActions {
 
     override fun privacy() {
         runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
-            .onFailure { toast("브라우저를 열지 못했습니다. 주소: $PRIVACY_URL") }
+            .onFailure { toast("브라우저를 열지 못했습니다") }
     }
 
     override fun update() = updateUi.check()
@@ -439,7 +443,7 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     override fun rehearse() = toast(
-        if (Drive.rehearse(this)) "5초 뒤 차 연결, 15초 뒤 해제를 흉내 냅니다. 홈 화면으로 나가 기다린 뒤 상세 기록을 확인하세요"
+        if (Drive.rehearse(this)) "5초 뒤 연결, 15초 뒤 해제를 흉내 냅니다. 홈 화면으로 나가 기다리세요"
         else "주행 중이거나 방금 주행이 끝났습니다. 5분 뒤에 다시 눌러 주세요"
     )
 
@@ -474,6 +478,11 @@ class MainActivity : ComponentActivity(), AppActions {
                 refresh()
             }
         }
+    }
+
+    /** 고쳐서 다시 해야 하는 실패는 사라지는 알림 대신 장소 화면에 남겨 둔다. */
+    private fun note(msg: String) {
+        state = state.copy(note = msg)
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
