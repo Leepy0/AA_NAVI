@@ -8,6 +8,9 @@ permissions:
 jobs:
   emulator:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ lib: opengl, gpu: swangle_indirect }, { lib: vulkan, gpu: swiftshader_indirect }] }
     timeout-minutes: 40
     env:
       ANDROID_AVD_HOME: /home/runner/avd
@@ -27,7 +30,8 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n r -k "system-images;android-36;google_apis;x86_64" -d pixel_7
           pip install -q pillow
-          (nohup "$ANDROID_HOME/emulator/emulator" -avd r -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 > /tmp/emu.log 2>&1 &)
+          (nohup "$ANDROID_HOME/emulator/emulator" -avd r -no-window -no-audio -no-boot-anim -no-snapshot -gpu ${{ matrix.gpu }} -memory 4096 > /tmp/emu.log 2>&1 &)
+      - run: sed -i "s/android-sdk-opengl/android-sdk-${{ matrix.lib }}/" gradle/libs.versions.toml
       - run: ./gradlew --no-configuration-cache :app:assemblePlayDebug
       - run: python3 ci-review/run.py
         timeout-minutes: 15
