@@ -40,8 +40,8 @@
 
     <application
         android:name=".App"
-        android:icon="@drawable/ic_nav"
-        android:label="AA 내비 시험"
+        android:icon="@mipmap/ic_launcher"
+        android:label="AA 내비"
         android:supportsRtl="true">
 
         <meta-data
@@ -54,7 +54,9 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.AaNavi"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -73,6 +75,10 @@
         <!-- 차 화면 팝업을 누르면 Android Auto가 이 앱의 PendingIntent로 보낸다. 다른 앱은 보낼 수 없다. -->
         <receiver
             android:name=".PopupReceiver"
+            android:exported="false" />
+        <!-- 휴대폰 알림에서 새 장소의 이름을 바로 입력하면 받는다. -->
+        <receiver
+            android:name=".NameReceiver"
             android:exported="false" />
         <!-- 시스템(동반 기기 관리자)만 붙을 수 있다. -->
         <service

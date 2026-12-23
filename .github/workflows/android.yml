@@ -47,7 +47,7 @@ jobs:
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;36.1.0" > /dev/null
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.1.0" > /dev/null
           echo "sdk.dir=$ANDROID_HOME" > local.properties
 
       - name: Decode signing key
@@ -86,6 +86,16 @@ jobs:
             app/build/reports/tests/
             app/build/test-results/
           retention-days: 7
+          if-no-files-found: ignore
+
+      # 휴대폰과 차 화면을 그린 그림. 화면을 바꾼 PR에서 눈으로 확인하는 데 쓴다.
+      - name: Upload screenshots
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: app/build/screenshots/*.png
+          retention-days: 14
           if-no-files-found: ignore
 
       - name: Upload APK

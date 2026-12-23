@@ -25,6 +25,8 @@ object Drive {
     fun connected(ctx: Context) {
         val now = System.currentTimeMillis()
         Timeline.autoAt = now
+        // 달리는 동안 이름을 묻는 알림이 새로 뜨지 않게 한다.
+        NameAsk.driving = true
         TestLog.add(ctx, "Android Auto 연결${Timeline.since(ctx, Timeline.BLUETOOTH_TO_AUTO, Timeline.bluetoothAt, now)}")
         val here = Loc.last(ctx)
         PlaceStore.record(ctx, Connect(now, here))
@@ -41,6 +43,8 @@ object Drive {
     /** @param sawIt 앱이 살아 있는 채로 해제를 봤는가. 아니면 꺼져 있다 깨어나 보니 연결이 없는 것이다. */
     fun disconnected(ctx: Context, sawIt: Boolean) {
         AaNotifier.cancel(ctx)
+        NameAsk.driving = false
+        NameAsk.afterDrive(ctx)
         val now = System.currentTimeMillis()
         val trip = PlaceStore.trips(ctx).lastOrNull()
         if (trip == null || !trip.connected || !trip.isOpenAt(now)) return
@@ -73,14 +77,14 @@ object Drive {
         bluetoothLostAt = System.currentTimeMillis()
     }
 
-    /** 저장한 곳이 아닌데 여러 번 주차한 자리를 장소로 넣는다. 이름은 휴대폰에서 바꿀 수 있다. */
+    /** 저장한 곳이 아닌데 여러 번 주차한 자리를 장소로 넣는다. 이름은 주소로 붙이고 휴대폰 알림으로 묻는다. */
     private fun addParkedPlaces(ctx: Context) {
         val places = PlaceStore.places(ctx)
         Trips.discover(PlaceStore.trips(ctx), places).forEachIndexed { i, at ->
-            // 위치를 기기 밖으로 보내지 않으려고 주소는 찾지 않는다.
-            val place = Place("자주 가는 곳 ${places.count { it.auto } + i + 1}", at.lat, at.lng, auto = true)
+            val place = Place("${PlaceCodec.AUTO_NAME}${places.count { it.auto } + i + 1}", at.lat, at.lng, auto = true, unnamed = true)
             PlaceStore.put(ctx, place)
             TestLog.add(ctx, "자주 주차한 곳을 장소로 추가: ${place.name}")
+            NameAsk.request(ctx, place)
         }
     }
 
@@ -141,20 +145,32 @@ object Loc {
         }.getOrNull()
     }
 
-    /** 위치를 새로 한 번 잡는다. 못 잡으면 [onFix]를 부르지 않는다. */
-    fun request(ctx: Context, onFix: (LatLng) -> Unit) {
-        if (!granted(ctx)) return
-        val lm = ctx.getSystemService(LocationManager::class.java) ?: return
-        val provider = when {
-            Build.VERSION.SDK_INT >= 31 && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            else -> return
+    /** 위치를 새로 한 번 잡는다. 못 잡으면 [onFix] 대신 [onFail]을 부른다. */
+    fun request(ctx: Context, onFail: () -> Unit = {}, onFix: (LatLng) -> Unit) {
+        val lm = ctx.getSystemService(LocationManager::class.java)
+        if (!granted(ctx) || lm == null) return onFail()
+        // 실내에서는 통신망 위치가, 밖에서는 GPS가 먼저 잡히므로 함께 물어 먼저 온 것을 쓴다.
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.GPS_PROVIDER)
+        }.filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+        if (providers.isEmpty()) return onFail()
+        val cancel = CancellationSignal()
+        var waiting = providers.size
+        var done = false
+        fun answer(loc: Location?) {
+            waiting--
+            if (done || (loc == null && waiting > 0)) return
+            done = true
+            if (loc == null) return onFail()
+            cancel.cancel()
+            onFix(LatLng(loc.latitude, loc.longitude))
         }
-        runCatching {
-            LocationManagerCompat.getCurrentLocation(lm, provider, CancellationSignal(), ctx.mainExecutor) { loc: Location? ->
-                if (loc != null) onFix(LatLng(loc.latitude, loc.longitude))
-            }
+        providers.forEach { provider ->
+            runCatching {
+                LocationManagerCompat.getCurrentLocation(lm, provider, cancel, ctx.mainExecutor) { answer(it) }
+            }.onFailure { answer(null) }
         }
     }
 }
