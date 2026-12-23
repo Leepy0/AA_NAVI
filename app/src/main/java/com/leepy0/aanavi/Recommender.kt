@@ -17,6 +17,8 @@ data class LatLng(val lat: Double, val lng: Double)
 /**
  * @param auto 자주 주차한 곳을 앱이 찾아서 넣은 장소
  * @param hidden 추천에서 뺀 장소. 기록은 남긴다.
+ * @param unnamed 이름을 앱이 붙였고 사용자가 아직 정하지 않은 장소
+ * @param icon 사용자가 고른 아이콘. 없으면 이름으로 짐작한다.
  */
 data class Place(
     val name: String,
@@ -24,14 +26,19 @@ data class Place(
     val lng: Double,
     val auto: Boolean = false,
     val hidden: Boolean = false,
+    val unnamed: Boolean = false,
+    val icon: PlaceIcon? = null,
 ) {
     /** 같은 좌표면 이름이 달라도 같은 곳으로 본다. */
     val key: String get() = String.format(Locale.US, "%.5f,%.5f", lat, lng)
     val at: LatLng get() = LatLng(lat, lng)
 }
 
-/** @param share 추천 후보 전체 점수에서 이 장소가 차지하는 비율 (0~1). 기록이 없으면 0 */
-data class Suggestion(val place: Place, val reason: String, val share: Double = 0.0)
+/**
+ * @param brief 차 화면의 아이콘 아래에 넣을 짧은 이유
+ * @param share 추천 후보 전체 점수에서 이 장소가 차지하는 비율 (0~1). 기록이 없으면 0
+ */
+data class Suggestion(val place: Place, val reason: String, val brief: String = reason, val share: Double = 0.0)
 
 /**
  * 저장한 장소를 지금 갈 만한 순서로 정렬한다.
@@ -87,9 +94,11 @@ object Recommender {
                     .thenByDescending { it.score }
             )
             .map {
+                val (reason, brief) = if (it.place.key == resumeKey) "가던 목적지" to "가던 목적지" else reason(it, now, origin)
                 Suggestion(
                     it.place,
-                    if (it.place.key == resumeKey) "가던 목적지" else reason(it, now, origin),
+                    reason,
+                    brief,
                     if (total > 0) it.score / total else 0.0,
                 )
             }
@@ -129,7 +138,7 @@ object Recommender {
         else -> SAME_DAY_TYPE
     }
 
-    private fun reason(s: Scored, now: ZonedDateTime, origin: LatLng?): String {
+    private fun reason(s: Scored, now: ZonedDateTime, origin: LatLng?): Pair<String, String> {
         val off = Holidays.isOff(now.toLocalDate())
         val sameTime = s.legs.filter {
             val at = it.time(now.zone)
@@ -137,11 +146,11 @@ object Recommender {
         }
         val fromHere = if (origin == null) 0 else sameTime.count { it.origin != null && meters(origin, it.origin) <= ORIGIN_METERS }
         return when {
-            fromHere > 0 -> "여기서 이 시간대에 ${fromHere}번 감"
-            sameTime.isNotEmpty() -> "${if (off) "쉬는 날" else "평일"} 이 시간대에 ${sameTime.size}번 감"
-            s.legs.isNotEmpty() -> "지금까지 ${s.legs.size}번 감"
-            s.place.auto -> "자주 주차한 곳"
-            else -> "저장한 목적지"
+            fromHere > 0 -> "여기서 이 시간대에 ${fromHere}번 감" to "이 시간 ${fromHere}번"
+            sameTime.isNotEmpty() -> "${if (off) "쉬는 날" else "평일"} 이 시간대에 ${sameTime.size}번 감" to "이 시간 ${sameTime.size}번"
+            s.legs.isNotEmpty() -> "지금까지 ${s.legs.size}번 감" to "지금까지 ${s.legs.size}번"
+            s.place.auto -> "자주 주차한 곳" to "자주 주차함"
+            else -> "저장한 목적지" to "저장한 곳"
         }
     }
 
@@ -175,18 +184,26 @@ fun meters(a: LatLng, b: LatLng): Double {
 
 /** 한 줄에 하나씩 탭으로 나눠 저장한다. 읽을 수 없는 줄은 건너뛴다. */
 object PlaceCodec {
+    /** 주소를 찾지 못한 장소에 붙이는 이름. 뒤에 번호가 온다. */
+    const val AUTO_NAME = "자주 가는 곳 "
+
     fun encodePlaces(list: List<Place>) = list.joinToString("\n") {
-        "${it.lat}\t${it.lng}\t${clean(it.name)}\t${if (it.auto) "a" else ""}${if (it.hidden) "h" else ""}"
+        "${it.lat}\t${it.lng}\t${clean(it.name)}\t${if (it.auto) "a" else ""}${if (it.hidden) "h" else ""}${if (it.unnamed) "u" else ""}" +
+            (it.icon?.let { icon -> "\t${icon.name}" } ?: "")
     }
 
-    /** 0.1.4까지는 표시(자동, 숨김) 칸이 없었다. */
+    /** 0.1.4까지는 표시 칸이, 0.2.1까지는 아이콘 칸이 없었다. */
     fun decodePlaces(text: String): List<Place> = text.lines().mapNotNull { line ->
         val f = line.split("\t")
         val lat = f.getOrNull(0)?.toDoubleOrNull()
         val lng = f.getOrNull(1)?.toDoubleOrNull()
         val name = f.getOrNull(2)
         val flags = f.getOrNull(3).orEmpty()
-        if (lat == null || lng == null || name == null) null else Place(name, lat, lng, 'a' in flags, 'h' in flags)
+        if (lat == null || lng == null || name == null) null else {
+            // 0.2.1까지는 앱이 붙인 이름을 표시하지 않았다.
+            val unnamed = 'u' in flags || ('a' in flags && name.startsWith(AUTO_NAME))
+            Place(name, lat, lng, 'a' in flags, 'h' in flags, unnamed, PlaceIcon.entries.find { it.name == f.getOrNull(4) })
+        }
     }
 
     /** "37.4979, 127.0276"처럼 좌표를 직접 넣은 경우 */

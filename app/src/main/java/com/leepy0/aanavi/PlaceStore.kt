@@ -78,6 +78,11 @@ object PlaceStore {
         get() = prefs(this).getBoolean("popupDirect", true)
         set(value) = prefs(this).edit().putBoolean("popupDirect", value).apply()
 
+    /** 이름을 물어볼 장소의 키. 알림을 띄우면 비운다. */
+    var Context.nameAskKey: String?
+        get() = prefs(this).getString("nameAsk", null)
+        set(value) = prefs(this).edit().putString("nameAsk", value).apply()
+
     /** 사용자가 등록한 차 블루투스. 주소와 이름 */
     var Context.carBluetooth: Pair<String, String>?
         get() = prefs(this).getString("carAddress", null)?.let { it to prefs(this).getString("carName", "").orEmpty() }

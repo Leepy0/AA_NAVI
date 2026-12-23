@@ -88,6 +88,21 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      # 휴대폰과 차 화면을 그린 그림. 화면을 바꾼 PR에서 눈으로 확인하는 데 쓴다.
+      - name: Upload screenshots
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: app/build/screenshots/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: TEMP print screenshots
+        if: success() || failure()
+        run: |
+          for f in app/build/screenshots/*.png; do echo "IMG-BEGIN $(basename $f)"; base64 -w 4000 "$f"; echo "IMG-END"; done
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

@@ -41,12 +41,13 @@ object AaNotifier {
         val car = CarAppExtender.Builder()
             .setContentTitle(title)
             .setContentText(text)
+            .setLargeIcon(PlaceIcon.tile(ctx, top[0].place, highlight = true))
             .setContentIntent(tap(ctx, 1, top[0].place, direct))
             .setImportance(NotificationManagerCompat.IMPORTANCE_HIGH)
-        top.drop(1).forEachIndexed { i, s -> car.addAction(R.drawable.ic_nav, s.place.name, tap(ctx, i + 2, s.place, direct)) }
+        top.drop(1).forEachIndexed { i, s -> car.addAction(s.place.shownIcon.res, s.place.name, tap(ctx, i + 2, s.place, direct)) }
 
         val n = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_nav)
+            .setSmallIcon(R.drawable.ic_go)
             .setContentTitle(title)
             .setContentText(top[0].reason)
             .setContentIntent(

@@ -1,0 +1,9 @@
+<resources>
+    <!-- 화면은 Compose가 그린다. 여기서는 켜질 때 잠깐 보이는 바탕색과 시스템 대화상자의 밝기만 정한다. -->
+    <style name="Theme.AaNavi" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/window</item>
+        <item name="android:colorAccent">@color/brand</item>
+    </style>
+</resources>
