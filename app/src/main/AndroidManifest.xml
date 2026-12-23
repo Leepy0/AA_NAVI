@@ -12,14 +12,17 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
-    <!-- Android 11+ 패키지 가시성: 내비 앱 설치 여부 확인과 URL 호출 -->
+    <!-- 등록한 차 블루투스가 연결돼 있는 동안 앱을 살려 두기 (CarPresenceService) -->
+    <uses-permission android:name="android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
+
+    <!-- 안내 방식 4: 앱이 화면에 없을 때 휴대폰의 네이버 지도 열기. 사용자가 설정에서 허용해야 한다. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <!-- Android 11+ 패키지 가시성: 네이버 지도 URL 호출 -->
     <queries>
-        <package android:name="com.skt.tmap.ku" />
         <package android:name="com.nhn.android.nmap" />
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="tmap" />
-        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="nmap" />
@@ -59,8 +62,22 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
             </intent-filter>
         </receiver>
+        <!-- 차 화면 팝업을 누르면 Android Auto가 이 앱의 PendingIntent로 보낸다. 다른 앱은 보낼 수 없다. -->
+        <receiver
+            android:name=".PopupReceiver"
+            android:exported="false" />
+        <!-- 시스템(동반 기기 관리자)만 붙을 수 있다. -->
+        <service
+            android:name=".CarPresenceService"
+            android:exported="true"
+            android:permission="android.permission.BIND_COMPANION_DEVICE_SERVICE">
+            <intent-filter>
+                <action android:name="android.companion.CompanionDeviceService" />
+            </intent-filter>
+        </service>
         <service
             android:name=".CarWaitJob"
             android:exported="false"
