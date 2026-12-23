@@ -67,6 +67,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -300,8 +301,10 @@ private fun Problem(item: SetupItem) = Surface(
 private fun Places(state: UiState, actions: AppActions) {
     // 장소가 추가되면 비우고, 실패하면 고쳐서 다시 찾을 수 있게 남긴다.
     var query by rememberSaveable(state.places.size + state.hidden.size) { mutableStateOf("") }
+    val keyboard = LocalSoftwareKeyboardController.current
     val search = {
         if (query.isNotBlank()) {
+            keyboard?.hide()
             actions.search(query.trim())
         }
     }

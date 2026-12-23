@@ -379,7 +379,7 @@ class MainActivity : ComponentActivity(), AppActions {
     /** 차 화면에 나올 이름을 정한 뒤 저장한다. */
     private fun askNameAndAdd(suggested: String, lat: Double, lng: Double, address: String? = null) {
         val near = PlaceStore.places(this).filter { meters(it.at, LatLng(lat, lng)) <= Trips.NEAR_METERS }.minByOrNull { meters(it.at, LatLng(lat, lng)) }
-        val detail = listOfNotNull(address, near?.let { "바로 근처에 '${it.name}'이(가) 이미 있습니다." }).joinToString("\n").ifEmpty { null }
+        val detail = listOfNotNull(address, near?.let { "바로 근처에 저장한 곳이 있습니다: ${it.name}" }).joinToString("\n").ifEmpty { null }
         ask = Ask.Name("장소 이름", suggested, detail) { text ->
             val p = Place(PlaceCodec.clean(text), lat, lng)
             PlaceStore.put(this, p)
