@@ -6,6 +6,10 @@
     <!-- "지금 위치 추가", 지금 있는 곳을 추천에서 빼기 -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!--
+        위치 '항상 허용'(ACCESS_BACKGROUND_LOCATION)은 Google Play 권한 선언과 영상 심사를 통과한 뒤에 여기에 더한다.
+        더하면 휴대폰 화면에 안내문과 허용 버튼이 나타나고, 차에 연결될 때와 끊길 때의 위치를 기록한다.
+    -->
 
     <!-- 앱이 꺼져 있을 때 차 블루투스 연결로 깨어나기 -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />

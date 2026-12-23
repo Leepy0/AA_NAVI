@@ -93,10 +93,23 @@ class MainActivity : Activity() {
                 if (!AaNotifier.post(this@MainActivity)) toast("팝업을 띄우지 못했습니다. 목적지와 알림 권한을 확인하세요")
                 refresh()
             })
+            addView(button("차 없이 연결 흉내 내기 (10초 뒤)") {
+                toast(
+                    if (Drive.rehearse(this@MainActivity)) "10초 뒤 차 연결, 20초 뒤 해제를 흉내 냅니다. 홈 화면으로 나가 기다린 뒤 아래 기록을 확인하세요"
+                    else "주행 중이거나 방금 주행이 끝났습니다. 5분 뒤에 다시 눌러 주세요"
+                )
+            })
             addView(button("장소와 주행 기록 내보내기") { exportBackup() })
             addView(button("내보낸 파일에서 가져오기") { importBackup() })
             addView(button("아래 기록 지우기") { TestLog.clear(this@MainActivity); refresh() })
             addView(log)
+
+            addView(heading("개인정보"))
+            addView(text("목적지, 주행 기록, 위치는 이 휴대폰 안에만 저장하고 어디로도 보내지 않습니다."))
+            addView(button("개인정보 처리방침 보기") {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) }
+                    .onFailure { toast("브라우저를 열지 못했습니다. 주소: $PRIVACY_URL") }
+            })
         }
         val scroll = ScrollView(this).apply { addView(root) }
         // Android 15부터 화면이 상태 표시줄·키보드 뒤까지 그려지므로 가려지는 만큼 여백을 둔다.
@@ -161,6 +174,15 @@ class MainActivity : Activity() {
         item(Loc.granted(this), "위치 허용됨 (앱을 쓰는 동안)", "위치를 허용하면 지금 있는 곳을 추천에서 빼고 출발지로 씁니다", "위치 허용") {
             ask(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         }
+        // 시스템이 '항상 허용'은 앱을 쓰는 동안 허용을 받은 뒤에만 따로 물을 수 있게 한다.
+        if (Loc.granted(this) && Loc.alwaysDeclared(this)) {
+            item(
+                Loc.alwaysGranted(this),
+                "위치 항상 허용됨: 차에 연결될 때와 끊길 때의 위치를 기록합니다",
+                "앱이 닫혀 있을 때는 위치를 읽지 못해, 주행의 출발지와 도착지를 기록하지 못합니다",
+                "위치 항상 허용 안내 보기",
+            ) { explainAlwaysLocation() }
+        }
         // 방식 4를 쓸 때만 필요해서 빠져 있어도 문제로 표시하지 않는다.
         if (Settings.canDrawOverlays(this)) setup.addView(text("✓ 다른 앱 위에 표시 허용됨").apply { setPadding(0, dp(8), 0, 0) })
         else {
@@ -172,6 +194,16 @@ class MainActivity : Activity() {
     }
 
     private fun ask(vararg permissions: String) = requestPermissions(arrayOf(*permissions), REQ_SETUP)
+
+    /** 앱이 닫혀 있을 때의 위치는 무엇을 왜 읽는지 먼저 알리고, 동의한 뒤에만 시스템 권한 화면으로 보낸다. */
+    private fun explainAlwaysLocation() {
+        AlertDialog.Builder(this)
+            .setTitle("위치 정보 사용 안내")
+            .setMessage(ALWAYS_LOCATION_NOTICE)
+            .setPositiveButton("동의하고 계속") { _, _ -> ask(Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+            .setNegativeButton("허용 안 함", null)
+            .show()
+    }
 
     private fun refreshPlaces() {
         list.removeAllViews()
@@ -491,5 +523,13 @@ class MainActivity : Activity() {
         const val REQ_CAR = 2
         const val REQ_EXPORT = 3
         const val REQ_IMPORT = 4
+        const val PRIVACY_URL = "https://github.com/Leepy0/AA_NAVI/blob/cc78f889ddbc974cc0aaec30aad6d05988b5da50/PRIVACY.md"
+
+        // Google Play가 요구하는 안내문. 권한을 묻기 전에 앱 안에서 보여 준다.
+        const val ALWAYS_LOCATION_NOTICE =
+            "AA 내비 시험은 앱이 닫혀 있거나 사용 중이 아닐 때에도 위치 데이터를 수집합니다.\n\n" +
+                "차(Android Auto)에 연결될 때와 연결이 끊길 때 그 순간의 위치를 한 번씩 읽어, 주행의 출발지와 도착지로 기록합니다. " +
+                "이 기록은 다음에 차에 탈 때 갈 만한 목적지를 추천하고 자주 주차하는 곳을 찾는 데에만 씁니다.\n\n" +
+                "위치는 이 휴대폰 안에만 저장하며 어디로도 보내지 않습니다. 다음 화면에서 '항상 허용'을 고르면 켜지고, 휴대폰 설정에서 언제든 끌 수 있습니다."
     }
 }
