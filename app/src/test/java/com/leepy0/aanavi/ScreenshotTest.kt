@@ -12,6 +12,10 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.lifecycle.Lifecycle
 import com.leepy0.aanavi.car.SuggestScreen
 import com.leepy0.aanavi.ui.AaNaviTheme
@@ -19,12 +23,14 @@ import com.leepy0.aanavi.ui.AppActions
 import com.leepy0.aanavi.ui.AppScreen
 import com.leepy0.aanavi.ui.Ask
 import com.leepy0.aanavi.ui.DriveRow
+import com.leepy0.aanavi.ui.MapPick
 import com.leepy0.aanavi.ui.Page
 import com.leepy0.aanavi.ui.PlaceRow
 import com.leepy0.aanavi.ui.Record
 import com.leepy0.aanavi.ui.SetupItem
 import com.leepy0.aanavi.ui.UiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -58,7 +64,7 @@ class ScreenshotTest {
             Suggestion(family, "지금까지 6번 감"),
         ),
         places = listOf(
-            PlaceRow(HOME, "지금까지 48번 감"), PlaceRow(WORK, "지금 있는 곳"), PlaceRow(GYM, "지금까지 14번 감"),
+            PlaceRow(HOME, "경충대로 2091\n지금까지 48번 감"), PlaceRow(WORK, "세종대로 110\n지금 있는 곳"), PlaceRow(GYM, "아리역로 45\n지금까지 14번 감"),
             PlaceRow(parked, "앱이 붙인 이름 · 이름을 정해 주세요"),
         ),
         hidden = listOf(PlaceRow(MART.copy(hidden = true), "지금까지 3번 감")),
@@ -66,7 +72,7 @@ class ScreenshotTest {
             Record(HitRate(40, 30, 36), HitRate(12, 9, 11), listOf(DriveRow(WORK, "오늘 오전 8:12 · 1순위로 추천"), DriveRow(HOME, "어제 오후 7:40 · 도착 위치로 기록")))
         ),
         timing = "Android Auto 연결 → 팝업 요청: 210ms",
-        version = "0.3.0",
+        version = "0.4.0",
     )
 
     private fun shot(name: String, state: UiState = this.state, page: Page = Page.HOME, dark: Boolean = false) {
@@ -97,6 +103,43 @@ class ScreenshotTest {
     @Test fun places() = shot("places", page = Page.PLACES)
 
     @Test fun placesNote() = shot("places-note", state.copy(note = "'없는 곳' 검색 결과가 없습니다. 도로명 주소로 다시 검색해 보세요."), Page.PLACES)
+
+    /** 지도 자체는 네이티브라 여기서 그릴 수 없다. 핀과 주소, 단추만 본다. */
+    private fun mapShot(name: String, pick: MapPick, state: UiState = this.state) {
+        compose.setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) { AaNaviTheme { AppScreen(state, NoActions, null, {}, Page.PLACES, pick) } }
+        }
+        compose.waitForIdle()
+        save(name, compose.onRoot().captureToImage().asAndroidBitmap())
+    }
+
+    @Test
+    fun mapMove() {
+        mapShot("map-move", MapPick("집 위치 바꾸기", "이 위치로 바꾸기", HOME.at, ready = false, address = "경충대로 2091") { _, _ -> })
+        compose.onNodeWithText("이 위치로 바꾸기").assertIsNotEnabled()
+    }
+
+    @Test
+    fun mapAdd() {
+        var got: LatLng? = null
+        mapShot("map-add", MapPick("위치 확인", "이 위치로 추가", HOME.at, ready = true, address = "경충대로 2091") { at, _ -> got = at }, state.copy(note = "검색 결과가 없습니다."))
+        compose.onNodeWithText("이 위치로 추가").performClick()
+        assertEquals(HOME.at, got)
+    }
+
+    @Test
+    fun moveKeepsPlace() {
+        val ctx = RuntimeEnvironment.getApplication()
+        ctx.getSharedPreferences("places", Context.MODE_PRIVATE).edit().clear().commit()
+        PlaceStore.put(ctx, HOME)
+        PlaceStore.put(ctx, WORK)
+        PlaceStore.record(ctx, Pick(1, HOME.key))
+        assertFalse(PlaceStore.move(ctx, HOME.key, WORK.at, null))
+        assertTrue(PlaceStore.move(ctx, HOME.key, LatLng(37.7, 127.3), "새로 1"))
+        val moved = PlaceStore.places(ctx)[0]
+        assertEquals(HOME.copy(lat = 37.7, lng = 127.3, address = "새로 1"), moved)
+        assertEquals(moved.key, (PlaceStore.events(ctx).last() as Pick).key)
+    }
 
     @Test fun record() = shot("record", page = Page.RECORD)
 
@@ -145,6 +188,10 @@ class ScreenshotTest {
         override fun guide(p: Place) = Unit
         override fun search(text: String) = Unit
         override fun addHere() = Unit
+        override fun addOnMap() = Unit
+        override fun move(p: Place) = Unit
+        override fun searchOnMap(text: String) = Unit
+        override fun hereOnMap() = Unit
         override fun rename(p: Place) = Unit
         override fun pickIcon(p: Place) = Unit
         override fun toggleHidden(p: Place) = Unit

@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -151,6 +152,10 @@ interface AppActions {
     fun guide(p: Place)
     fun search(text: String)
     fun addHere()
+    fun addOnMap()
+    fun move(p: Place)
+    fun searchOnMap(text: String)
+    fun hereOnMap()
     fun rename(p: Place)
     fun pickIcon(p: Place)
     fun toggleHidden(p: Place)
@@ -169,13 +174,18 @@ interface AppActions {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppScreen(state: UiState, actions: AppActions, ask: Ask?, onAskDone: () -> Unit, start: Page = Page.HOME) {
+fun AppScreen(
+    state: UiState, actions: AppActions, ask: Ask?, onAskDone: () -> Unit, start: Page = Page.HOME,
+    pick: MapPick? = null, onPickDone: () -> Unit = {},
+) {
     var page by rememberSaveable { mutableStateOf(start) }
     val back = page.back ?: Page.HOME.takeIf { page != Page.HOME }
     BackHandler(enabled = back != null) { back?.let { page = it } }
     // 가로로 돌리면 세로가 좁으므로 아래 메뉴를 왼쪽으로 옮긴다.
     val wide = LocalConfiguration.current.screenWidthDp >= 600
+    // 지도가 덮고 있는 동안 화면 읽기가 아래 화면을 읽지 않게 한다.
     Scaffold(
+        if (pick == null) Modifier else Modifier.clearAndSetSemantics {},
         topBar = {
             TopAppBar(
                 title = { Text(if (page == Page.HOME) "AA 내비" else page.title, fontWeight = FontWeight.Bold) },
@@ -220,7 +230,7 @@ fun AppScreen(state: UiState, actions: AppActions, ask: Ask?, onAskDone: () -> U
                 ) {
                     when (page) {
                         Page.HOME -> Home(state, actions, toPlaces = { page = Page.PLACES })
-                        Page.PLACES -> Places(state, actions)
+                        Page.PLACES -> Places(state, actions, pickClosed = pick == null)
                         Page.RECORD -> Records(state)
                         Page.SETTINGS -> Settings(state, actions, toTools = { page = Page.TOOLS })
                         Page.TOOLS -> Tools(state, actions)
@@ -229,6 +239,7 @@ fun AppScreen(state: UiState, actions: AppActions, ask: Ask?, onAskDone: () -> U
             }
         }
     }
+    pick?.let { MapPicker(it, state, actions, onPickDone) }
     ask?.let { AskDialog(it, onAskDone) }
 }
 
@@ -248,7 +259,7 @@ private fun Home(state: UiState, actions: AppActions, toPlaces: () -> Unit) {
             Column(Modifier.padding(20.dp)) {
                 Text(if (none) "아직 저장한 곳이 없습니다" else "지금 추천할 다른 곳이 없습니다", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Muted(if (none) "집과 회사처럼 자주 가는 곳을 추가하면 차에서 추천합니다" else "저장한 곳이 모두 이 근처입니다", Modifier.padding(top = 4.dp, bottom = 20.dp))
-                BigButton("장소 추가", R.drawable.ic_add_pin, toPlaces)
+                BigButton("장소 추가", R.drawable.ic_add_pin, onClick = toPlaces)
             }
         }
         return
@@ -298,29 +309,10 @@ private fun Problem(item: SetupItem) = Surface(
 }
 
 @Composable
-private fun Places(state: UiState, actions: AppActions) {
+private fun Places(state: UiState, actions: AppActions, pickClosed: Boolean) {
     // 장소가 추가되면 비우고, 실패하면 고쳐서 다시 찾을 수 있게 남긴다.
     var query by rememberSaveable(state.places.size + state.hidden.size) { mutableStateOf("") }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val search = {
-        if (query.isNotBlank()) {
-            keyboard?.hide()
-            actions.search(query.trim())
-        }
-    }
-    OutlinedTextField(
-        query, { query = it },
-        Modifier.fillMaxWidth().padding(bottom = 12.dp),
-        placeholder = { Text("주소나 장소 이름") },
-        trailingIcon = {
-            if (state.busy == Busy.SEARCHING) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-            else IconButton(search) { Icon(painterResource(R.drawable.ic_search), "검색") }
-        },
-        singleLine = true,
-        shape = CircleShape,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { search() }),
-    )
+    SearchField(query, { query = it }, state.busy == Busy.SEARCHING, actions::search, Modifier.padding(bottom = 12.dp))
     FilledTonalButton(actions::addHere, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = state.busy == null) {
         val locating = state.busy == Busy.LOCATING
         if (locating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -328,13 +320,12 @@ private fun Places(state: UiState, actions: AppActions) {
         Spacer(Modifier.width(8.dp))
         Text(if (locating) "위치 찾는 중…" else "지금 위치 추가")
     }
-    state.note?.let {
-        Row(Modifier.padding(start = 4.dp, top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
-            Spacer(Modifier.width(8.dp))
-            Text(it, style = MaterialTheme.typography.bodyMedium)
-        }
+    FilledTonalButton(actions::addOnMap, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp), enabled = state.busy == null) {
+        Icon(painterResource(R.drawable.ic_add_pin), null, Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("지도에서 고르기")
     }
+    if (pickClosed) state.note?.let { Note(it, Modifier.padding(start = 4.dp, top = 12.dp)) }
     Section("추천하는 곳")
     if (state.places.isEmpty()) Panel { Muted("저장한 곳이 없습니다. 같은 자리에 세 번 주차하면 앱이 알아서 저장합니다.", Modifier.padding(16.dp)) }
     else Rows(state.places) { PlaceItem(it, actions) }
@@ -357,6 +348,7 @@ private fun PlaceItem(row: PlaceRow, actions: AppActions) {
                     DropdownMenuItem({ Text(text, color = color) }, { open = false; action(p) })
                 entry("네이버 지도로 안내", action = actions::guide)
                 entry("이름 바꾸기", action = actions::rename)
+                entry("위치 바꾸기", action = actions::move)
                 entry("아이콘 바꾸기", action = actions::pickIcon)
                 entry(if (p.hidden) "다시 추천하기" else "추천에서 빼기", action = actions::toggleHidden)
                 // 앱이 찾아 넣은 곳은 지워도 다음 주차 때 다시 생기므로 빼기만 할 수 있다.
@@ -549,6 +541,39 @@ private fun AskDialog(ask: Ask, done: () -> Unit) {
 // 아래는 여러 화면이 같이 쓰는 조각
 
 @Composable
+internal fun SearchField(query: String, onChange: (String) -> Unit, searching: Boolean, onSearch: (String) -> Unit, modifier: Modifier = Modifier) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val search = {
+        if (query.isNotBlank()) {
+            keyboard?.hide()
+            onSearch(query.trim())
+        }
+    }
+    OutlinedTextField(
+        query, onChange,
+        modifier.fillMaxWidth(),
+        placeholder = { Text("주소나 장소 이름") },
+        trailingIcon = {
+            if (searching) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+            else IconButton(search) { Icon(painterResource(R.drawable.ic_search), "검색") }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { search() }),
+    )
+}
+
+/** 다시 해 봐야 하는 이유 */
+@Composable
+internal fun Note(text: String, modifier: Modifier = Modifier) =
+    Row(modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(R.drawable.ic_warning), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error)
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+
+@Composable
 private fun Panel(content: @Composable ColumnScope.() -> Unit) = Surface(
     Modifier.fillMaxWidth(),
     shape = MaterialTheme.shapes.medium,
@@ -575,7 +600,7 @@ private fun Section(title: String, first: Boolean = false) = Text(
 )
 
 @Composable
-private fun Muted(text: String, modifier: Modifier = Modifier) =
+internal fun Muted(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
@@ -616,9 +641,10 @@ private fun Item(
 private fun Chevron() = Icon(painterResource(R.drawable.ic_next), null, Modifier.padding(end = 8.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun BigButton(text: String, @DrawableRes icon: Int, onClick: () -> Unit) = Button(
+internal fun BigButton(text: String, @DrawableRes icon: Int, enabled: Boolean = true, onClick: () -> Unit) = Button(
     onClick,
     Modifier.fillMaxWidth().heightIn(min = 56.dp),
+    enabled,
     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
 ) {
     Icon(painterResource(icon), null, Modifier.size(20.dp))

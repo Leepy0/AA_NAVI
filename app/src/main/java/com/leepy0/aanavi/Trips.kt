@@ -51,6 +51,15 @@ object EventCodec {
         }
     }
 
+    /** 장소의 위치를 고치면 그 장소를 가리키던 추천과 선택 기록도 새 위치로 옮긴다. */
+    fun moveKey(events: List<Event>, from: String, to: String): List<Event> = events.map { e ->
+        when {
+            e is Pick && e.key == from -> e.copy(key = to)
+            e is Shown && from in e.keys -> e.copy(keys = e.keys.map { if (it == from) to else it })
+            else -> e
+        }
+    }
+
     /** 0.1.4까지의 안내 기록. 한 줄이 "시각, 장소"다. */
     fun legacyVisits(text: String): List<Event> = text.lines().mapNotNull { line ->
         val f = line.split("\t", limit = 2)
