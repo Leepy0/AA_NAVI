@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -18,6 +19,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.location.LocationManagerCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -26,6 +30,7 @@ class MainActivity : Activity() {
     private val updateUi = UpdateUi(this)
     private lateinit var log: TextView
     private lateinit var current: TextView
+    private lateinit var query: EditText
     private lateinit var name: EditText
     private lateinit var lat: EditText
     private lateinit var lng: EditText
@@ -36,7 +41,8 @@ class MainActivity : Activity() {
 
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         current = TextView(this).apply { textSize = 18f }
-        val query = EditText(this).apply {
+        query = EditText(this).apply {
+            setBackgroundResource(android.R.drawable.editbox_background)
             hint = "주소나 장소 이름 (예: 판교역)"
             inputType = InputType.TYPE_CLASS_TEXT
             imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -55,6 +61,7 @@ class MainActivity : Activity() {
             if (updateUi.available) addView(button("업데이트 확인") { updateUi.check() })
 
             addView(current)
+            addView(TextView(this@MainActivity).apply { text = "목적지 검색: 아래 칸에 주소나 장소 이름을 입력하세요" })
             addView(query)
             addView(button("주소 검색") { search(query.text.toString()) })
             addView(button("지금 위치를 목적지로") { useCurrentLocation() })
@@ -71,7 +78,17 @@ class MainActivity : Activity() {
             addView(button("기록 지우기") { TestLog.clear(this@MainActivity); refresh() })
             addView(log)
         }
-        setContentView(ScrollView(this).apply { addView(root) })
+        val scroll = ScrollView(this).apply { addView(root) }
+        // Android 15부터 화면이 상태 표시줄·키보드 뒤까지 그려지므로 가려지는 만큼 여백을 둔다.
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        setContentView(scroll)
+        WindowCompat.getInsetsController(window, scroll).isAppearanceLightStatusBars = true
     }
 
     override fun onResume() {
@@ -95,7 +112,11 @@ class MainActivity : Activity() {
 
     /** 검색 결과가 여러 개면 고르게 한다. Geocoder는 블로킹이라 백그라운드에서 부른다. */
     private fun search(q: String) {
-        if (q.isBlank()) return toast("주소나 장소 이름을 입력하세요")
+        if (q.isBlank()) {
+            query.requestFocus()
+            getSystemService(InputMethodManager::class.java).showSoftInput(query, 0)
+            return toast("'주소 검색' 버튼 위 칸에 주소나 장소 이름을 입력하세요")
+        }
         if (!Geocoder.isPresent()) return toast("이 휴대폰은 주소 검색을 지원하지 않습니다")
         thread {
             val found = runCatching {
