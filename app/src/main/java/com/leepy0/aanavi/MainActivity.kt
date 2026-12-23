@@ -33,6 +33,7 @@ import com.leepy0.aanavi.ui.AaNaviTheme
 import com.leepy0.aanavi.ui.AppActions
 import com.leepy0.aanavi.ui.AppScreen
 import com.leepy0.aanavi.ui.Ask
+import com.leepy0.aanavi.ui.Busy
 import com.leepy0.aanavi.ui.DriveRow
 import com.leepy0.aanavi.ui.PlaceRow
 import com.leepy0.aanavi.ui.Record
@@ -57,10 +58,8 @@ class MainActivity : ComponentActivity(), AppActions {
         enableEdgeToEdge()
         refresh()
         setContent { AaNaviTheme { AppScreen(state, this, ask, onAskDone = { ask = null }) } }
-        if (savedInstanceState != null) return
-        val missing = neededPermissions().filter { !granted(it) }
-        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), REQ_SETUP)
-        askNameFrom(intent)
+        // 권한은 켜자마자 묻지 않는다. 첫 화면이 이유를 보여 주고, 누르면 하나씩 묻는다.
+        if (savedInstanceState == null) askNameFrom(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -79,12 +78,6 @@ class MainActivity : ComponentActivity(), AppActions {
         refresh()
         NameAsk.retryAddresses(this) { if (!isFinishing) refresh() }
         updateUi.autoCheck()
-    }
-
-    /** 팝업(알림)과, 앱이 꺼져 있어도 차 블루투스 연결을 알아채는 데(근처 기기) 필요하다. */
-    private fun neededPermissions() = buildList {
-        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        if (Build.VERSION.SDK_INT >= 31) add(Manifest.permission.BLUETOOTH_CONNECT)
     }
 
     private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
@@ -127,27 +120,6 @@ class MainActivity : ComponentActivity(), AppActions {
                 if (ok) appSettings() else ask(Manifest.permission.POST_NOTIFICATIONS)
             })
         }
-        if (Build.VERSION.SDK_INT >= 31) {
-            val near = granted(Manifest.permission.BLUETOOTH_CONNECT)
-            val car = carBluetooth
-            val ok = near && car != null && carWatched
-            add(
-                SetupItem(
-                    "내 차", R.drawable.ic_car, ok,
-                    when {
-                        ok -> "${car.second} · 누르면 다른 차로 바꾸기"
-                        !near -> "근처 기기 권한 필요"
-                        car == null -> "등록하지 않음"
-                        else -> "${car.second} · 다시 등록 필요"
-                    },
-                    if (near) "내 차를 등록해 주세요" else "근처 기기 권한이 꺼져 있습니다",
-                    if (near) "차에 탈 때 앱이 미리 깨어 있어 추천이 빨리 뜹니다. 차 블루투스가 연결된 상태에서 등록하면 좋습니다."
-                    else "앱이 꺼져 있으면 차에 연결된 것을 알아채지 못합니다.",
-                    if (near) "차 블루투스 등록" else "근처 기기 허용",
-                    ::pickCar,
-                )
-            )
-        }
         val here = Loc.granted(this@MainActivity)
         val always = Loc.alwaysGranted(this@MainActivity)
         // 시스템이 '항상 허용'은 앱을 쓰는 동안 허용을 받은 뒤에만 따로 물을 수 있게 한다.
@@ -169,6 +141,27 @@ class MainActivity : ComponentActivity(), AppActions {
                 }
             }
         )
+        if (Build.VERSION.SDK_INT >= 31) {
+            val near = granted(Manifest.permission.BLUETOOTH_CONNECT)
+            val car = carBluetooth
+            val ok = near && car != null && carWatched
+            add(
+                SetupItem(
+                    "내 차", R.drawable.ic_car, ok,
+                    when {
+                        ok -> "${car.second} · 누르면 다른 차로 바꾸기"
+                        !near -> "근처 기기 권한 필요"
+                        car == null -> "등록하지 않음"
+                        else -> "${car.second} · 다시 등록 필요"
+                    },
+                    if (near) "내 차를 등록해 주세요" else "근처 기기 권한이 꺼져 있습니다",
+                    if (near) "차에 탈 때 앱이 미리 깨어 있어 추천이 빨리 뜹니다. 차 블루투스가 연결된 상태에서 등록하면 좋습니다."
+                    else "앱이 꺼져 있으면 차에 연결된 것을 알아채지 못합니다.",
+                    if (near) "차 블루투스 등록" else "근처 기기 허용",
+                    ::pickCar,
+                )
+            )
+        }
     }
 
     private fun ask(vararg permissions: String) = requestPermissions(arrayOf(*permissions), REQ_SETUP)
@@ -375,8 +368,8 @@ class MainActivity : ComponentActivity(), AppActions {
     }
 
     /** 차 화면에 나올 이름을 정한 뒤 저장한다. */
-    private fun askNameAndAdd(suggested: String, lat: Double, lng: Double) {
-        ask = Ask.Name("장소 이름", suggested) { text ->
+    private fun askNameAndAdd(suggested: String, lat: Double, lng: Double, address: String? = null) {
+        ask = Ask.Name("장소 이름", suggested, address) { text ->
             val p = Place(PlaceCodec.clean(text), lat, lng)
             PlaceStore.put(this, p)
             TestLog.add(this, "목적지 추가: ${p.name} ${p.key}")
@@ -388,7 +381,7 @@ class MainActivity : ComponentActivity(), AppActions {
     override fun search(text: String) {
         PlaceCodec.parseLatLng(text)?.let { (lat, lng) -> return askNameAndAdd("", lat, lng) }
         if (!Geocoder.isPresent()) return toast("이 휴대폰은 주소 검색을 지원하지 않습니다")
-        toast("검색 중…")
+        state = state.copy(busy = Busy.SEARCHING)
         thread {
             val found = runCatching {
                 @Suppress("DEPRECATION")
@@ -396,12 +389,13 @@ class MainActivity : ComponentActivity(), AppActions {
             }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
+                state = state.copy(busy = null)
                 val results = found.getOrElse { return@runOnUiThread toast("검색하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요") }
                 when (results.size) {
                     0 -> toast("검색 결과가 없습니다. 도로명 주소로 다시 검색해 보세요")
-                    1 -> askNameAndAdd(text, results[0].latitude, results[0].longitude)
+                    1 -> askNameAndAdd(text, results[0].latitude, results[0].longitude, results[0].label())
                     else -> ask = Ask.Choose("어느 곳인가요?", results.map { it.label() to null }) { i ->
-                        askNameAndAdd(text, results[i].latitude, results[i].longitude)
+                        askNameAndAdd(text, results[i].latitude, results[i].longitude, results[i].label())
                     }
                 }
             }
@@ -415,8 +409,12 @@ class MainActivity : ComponentActivity(), AppActions {
             requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
             return
         }
-        toast("위치 찾는 중…")
-        Loc.request(this, onFail = { if (!isFinishing) toast("위치를 찾지 못했습니다. 위치 설정을 확인하세요") }) {
+        state = state.copy(busy = Busy.LOCATING)
+        Loc.request(this, onFail = {
+            state = state.copy(busy = null)
+            if (!isFinishing) toast("위치를 찾지 못했습니다. 휴대폰의 위치가 켜져 있는지 확인하고 다시 눌러 주세요")
+        }) {
+            state = state.copy(busy = null)
             if (!isFinishing) askNameAndAdd("", it.lat, it.lng)
         }
     }

@@ -149,16 +149,28 @@ object Loc {
     fun request(ctx: Context, onFail: () -> Unit = {}, onFix: (LatLng) -> Unit) {
         val lm = ctx.getSystemService(LocationManager::class.java)
         if (!granted(ctx) || lm == null) return onFail()
-        val provider = when {
-            Build.VERSION.SDK_INT >= 31 && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
-            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
-            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
-            else -> return onFail()
+        // 실내에서는 통신망 위치가, 밖에서는 GPS가 먼저 잡히므로 함께 물어 먼저 온 것을 쓴다.
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.GPS_PROVIDER)
+        }.filter { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) }
+        if (providers.isEmpty()) return onFail()
+        val cancel = CancellationSignal()
+        var waiting = providers.size
+        var done = false
+        fun answer(loc: Location?) {
+            waiting--
+            if (done || (loc == null && waiting > 0)) return
+            done = true
+            if (loc == null) return onFail()
+            cancel.cancel()
+            onFix(LatLng(loc.latitude, loc.longitude))
         }
-        runCatching {
-            LocationManagerCompat.getCurrentLocation(lm, provider, CancellationSignal(), ctx.mainExecutor) { loc: Location? ->
-                if (loc != null) onFix(LatLng(loc.latitude, loc.longitude)) else onFail()
-            }
-        }.onFailure { onFail() }
+        providers.forEach { provider ->
+            runCatching {
+                LocationManagerCompat.getCurrentLocation(lm, provider, cancel, ctx.mainExecutor) { answer(it) }
+            }.onFailure { answer(null) }
+        }
     }
 }

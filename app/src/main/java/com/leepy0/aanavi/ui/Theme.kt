@@ -4,10 +4,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 
 // 색은 여기서만 정한다. 중립 회색에 강조 1색, 경고는 tertiary, 삭제는 error를 쓴다.
@@ -63,9 +66,29 @@ private val Dark = darkColorScheme(
     outlineVariant = Color(0xFF2B303C),
 )
 
+// 한글이 낱말 중간에서 줄바꿈되지 않게 한다. 지원하지 않는 Android 버전에서는 예전처럼 바뀐다.
+private fun TextStyle.byWord() = copy(
+    lineBreak = LineBreak(LineBreak.Strategy.HighQuality, LineBreak.Strictness.Normal, LineBreak.WordBreak.Phrase)
+)
+
+private val Type = Typography().run {
+    copy(
+        displayMedium = displayMedium.byWord(),
+        headlineLarge = headlineLarge.byWord(),
+        headlineSmall = headlineSmall.byWord(),
+        titleLarge = titleLarge.byWord(),
+        titleMedium = titleMedium.byWord(),
+        titleSmall = titleSmall.byWord(),
+        bodyLarge = bodyLarge.byWord(),
+        bodyMedium = bodyMedium.byWord(),
+        labelLarge = labelLarge.byWord(),
+    )
+}
+
 @Composable
 fun AaNaviTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = if (dark) Dark else Light,
+    typography = Type,
     shapes = Shapes(medium = RoundedCornerShape(20.dp), large = RoundedCornerShape(24.dp)),
     content = content,
 )

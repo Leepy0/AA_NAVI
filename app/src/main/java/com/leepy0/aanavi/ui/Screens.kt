@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -28,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,6 +69,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.leepy0.aanavi.HitRate
 import com.leepy0.aanavi.NavFormat
@@ -115,12 +119,16 @@ data class UiState(
     val overlay: Boolean = false,
     val version: String = "",
     val canUpdate: Boolean = false,
+    /** 끝나기를 기다리는 일 */
+    val busy: Busy? = null,
 )
+
+enum class Busy { LOCATING, SEARCHING }
 
 /** 한 번 묻고 답을 받는 대화상자 */
 sealed interface Ask {
     class Choose(val title: String, val options: List<Pair<String, Int?>>, val onPick: (Int) -> Unit) : Ask
-    class Name(val title: String, val initial: String, val onSave: (String) -> Unit) : Ask
+    class Name(val title: String, val initial: String, val detail: String? = null, val onSave: (String) -> Unit) : Ask
     class Confirm(val title: String, val message: String, val action: String, val cancel: String = "취소", val danger: Boolean = false, val onConfirm: () -> Unit) : Ask
 }
 
@@ -178,7 +186,9 @@ fun AppScreen(state: UiState, actions: AppActions, ask: Ask?, onAskDone: () -> U
         // 화면을 옮기면 맨 위부터 보이게 스크롤을 화면마다 따로 둔다.
         androidx.compose.runtime.key(page) {
             Column(
+                // 가로로 돌리거나 넓은 화면에서는 줄이 너무 길어지지 않게 가운데로 모은다.
                 Modifier.fillMaxSize().padding(inner).imePadding().verticalScroll(rememberScrollState())
+                    .wrapContentWidth().widthIn(max = 640.dp)
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             ) {
                 when (page) {
@@ -269,16 +279,21 @@ private fun Places(state: UiState, actions: AppActions) {
         query, { query = it },
         Modifier.fillMaxWidth().padding(bottom = 12.dp),
         placeholder = { Text("주소나 장소 이름으로 추가") },
-        trailingIcon = { IconButton(search) { Icon(painterResource(R.drawable.ic_search), "검색") } },
+        trailingIcon = {
+            if (state.busy == Busy.SEARCHING) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+            else IconButton(search) { Icon(painterResource(R.drawable.ic_search), "검색") }
+        },
         singleLine = true,
         shape = CircleShape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { search() }),
     )
-    FilledTonalButton(actions::addHere, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-        Icon(painterResource(R.drawable.ic_here), null, Modifier.size(20.dp))
+    FilledTonalButton(actions::addHere, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = state.busy == null) {
+        val locating = state.busy == Busy.LOCATING
+        if (locating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        else Icon(painterResource(R.drawable.ic_here), null, Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text("지금 위치 추가")
+        Text(if (locating) "위치 찾는 중…" else "지금 위치 추가")
     }
     Section("추천하는 곳")
     if (state.places.isEmpty()) Panel { Muted("저장한 곳이 없습니다. 같은 자리에 세 번 주차하면 앱이 알아서 저장합니다.", Modifier.padding(16.dp)) }
@@ -458,14 +473,17 @@ private fun AskDialog(ask: Ask, done: () -> Unit) {
                 dismissButton = { cancel() },
                 title = { Text(ask.title) },
                 text = {
-                    OutlinedTextField(
-                        name, { name = it },
-                        Modifier.fillMaxWidth(),
-                        placeholder = { Text("예: 집, 회사") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { if (name.text.isNotBlank()) save() }),
-                    )
+                    Column {
+                        ask.detail?.let { Text(it, Modifier.padding(bottom = 16.dp)) }
+                        OutlinedTextField(
+                            name, { name = it },
+                            Modifier.fillMaxWidth(),
+                            placeholder = { Text("예: 집, 회사") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { if (name.text.isNotBlank()) save() }),
+                        )
+                    }
                 },
             )
         }
@@ -566,4 +584,4 @@ private fun BigButton(text: String, @DrawableRes icon: Int, onClick: () -> Unit)
 
 @Composable
 private fun ToolButton(text: String, onClick: () -> Unit) =
-    FilledTonalButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 8.dp)) { Text(text) }
+    FilledTonalButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(bottom = 8.dp)) { Text(text, textAlign = TextAlign.Center) }

@@ -69,10 +69,8 @@ class ScreenshotTest {
     )
 
     private fun shot(name: String, state: UiState = this.state, page: Page = Page.HOME, dark: Boolean = false, ask: Ask? = null) {
-        // 이름 칸의 커서가 계속 깜박여 화면이 멈추기를 기다릴 수 없으므로 시간을 직접 흘려보낸다.
-        compose.mainClock.autoAdvance = false
         compose.setContent { AaNaviTheme(dark) { AppScreen(state, NoActions, ask, {}, page) } }
-        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
         // 대화상자가 떠 있으면 뿌리가 둘이고 마지막이 대화상자다.
         val roots = compose.onAllNodes(isRoot())
         save(name, roots[roots.fetchSemanticsNodes().lastIndex].captureToImage().asAndroidBitmap())
@@ -107,7 +105,8 @@ class ScreenshotTest {
 
     @Test fun tools() = shot("tools", page = Page.TOOLS)
 
-    @Test fun nameDialog() = shot("name-dialog", ask = Ask.Name("이름 정하기", "세종대로 110") {})
+    // 글을 넣는 대화상자는 커서가 계속 깜박여 여기서는 그릴 수 없다.
+    @Test fun confirmDialog() = shot("confirm-dialog", ask = Ask.Confirm("집 삭제", "목록에서 지우고 더 이상 추천하지 않습니다.", "삭제", danger = true) {})
 
     private fun carScreen(vararg places: Place): Any {
         val ctx = RuntimeEnvironment.getApplication()

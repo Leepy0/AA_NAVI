@@ -23,7 +23,7 @@ def find(t,exact=False):
     f=[e for e in nodes() for v in (e.get('text'),e.get('content-desc')) if v and (v==t if exact else t in v)]
     return f
 def tap(*ts,exact=False,wait=1.5,must=True,last=False):
-    for _ in range(5):
+    for _ in range(3):
         for t in ts:
             f=find(t,exact)
             if f:
@@ -35,7 +35,7 @@ def down(k=1):
     for _ in range(k): sh('input swipe 540 1700 540 700 250'); time.sleep(.8)
 def up(k=3):
     for _ in range(k): sh('input swipe 540 800 540 1900 150'); time.sleep(.5)
-def start(): sh(f'am start -n {P}/.MainActivity'); time.sleep(3)
+def start(): sh(f'am force-stop {P}'); sh(f'am start -n {P}/.MainActivity'); time.sleep(3)
 def geo(la,lo): adb('emu','geo','fix',str(lo),str(la)); time.sleep(2)
 def step(f):
     try: f()
@@ -47,8 +47,7 @@ sh('cmd locale set-app-locales '+P+' --locales ko-KR'); sh('settings put system 
 print(adb('install','-r','app/build/outputs/apk/play/debug/app-play-debug.apk',ok=False))
 def first():
     geo(37.5665,126.9780); start(); shot('first-permission')
-    for _ in range(3): tap('Allow','허용',exact=True,must=False)
-    shot('home-empty'); tap('장소 추가'); shot('places-empty')
+    tap('알림 허용'); shot('notif-permission'); tap('Allow','허용',exact=True); shot('home-loc'); tap('장소 추가'); shot('places-empty')
     tap('지금 위치 추가'); shot('loc-permission'); tap('While using','앱 사용 중에만 허용'); time.sleep(6); shot('name-new')
     if find('저장',True):
         sh('input text Station'); shot('name-typed'); tap('저장',exact=True); shot('places-one')
@@ -77,7 +76,7 @@ exec(open('ci-review/fmt.py').read())
 def restore():
     pl,ev=seed(); write(pl,ev); start(); tap('설정',exact=True); shot('settings-warn'); tap('기록 가져오기'); time.sleep(3)
     if not find('aa_navi_backup'): tap('Show roots','루트 표시',must=False); tap('Downloads','다운로드',must=False)
-    shot('picker'); tap('aa_navi_backup'); time.sleep(2); shot('import-confirm'); tap('파일 내용으로 바꾸기'); sh('input keyevent 4'); time.sleep(1); geo(37.5665,126.9780); start(); shot('home')
+    shot('picker'); tap('aa_navi_backup.txt',exact=True); time.sleep(2); shot('import-confirm'); tap('파일 내용으로 바꾸기'); sh('input keyevent 4'); time.sleep(1); geo(37.5665,126.9780); start(); shot('home')
 def tour(tag=''):
     down(); shot('home-bottom'+tag); up(1); tap('장소',exact=True,last=True); shot('places'+tag); down(); shot('places-bottom'+tag); up(1)
     tap('기록',exact=True,last=True); time.sleep(1); shot('record'+tag); tap('설정',exact=True); shot('settings'+tag); down(); tap('시험 도구'); shot('tools'+tag); down(3); shot('tools-bottom'+tag); sh('input keyevent 4'); time.sleep(.7); sh('input keyevent 4'); time.sleep(.7)
@@ -96,5 +95,10 @@ def looks():
     sh('settings put system font_scale 2.0'); time.sleep(3); start(); sh('input keyevent 4'); shot('big-home'); tap('장소',exact=True,last=True); shot('big-places'); tap('기록',exact=True,last=True); shot('big-record'); sh('settings put system font_scale 1.0'); time.sleep(3)
     sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); time.sleep(3); start(); shot('land-record'); tap('추천',exact=True,last=True); shot('land-home'); sh('settings put system user_rotation 0')
     sh('wm size 720x1280'); sh('wm density 320'); time.sleep(3); start(); shot('small-home'); sh('wm size reset'); sh('wm density reset')
-for f in (first,restore,tour,manage,always,drive,looks): print('==',f.__name__,flush=True); step(f)
+import sys
+if sys.argv[1]=='a': fs=(first,restore,tour,manage)
+else:
+    for x in ('POST_NOTIFICATIONS','ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION','BLUETOOTH_CONNECT'): sh(f'pm grant {P} android.permission.{x}')
+    fs=(restore,always,drive,looks)
+for f in fs: print('==',f.__name__,flush=True); step(f)
 print(sh('logcat -d -b crash')[-4000:])
