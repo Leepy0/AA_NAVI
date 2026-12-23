@@ -96,6 +96,8 @@ class ScreenshotTest {
 
     @Test fun places() = shot("places", page = Page.PLACES)
 
+    @Test fun placesNote() = shot("places-note", state.copy(note = "'없는 곳' 검색 결과가 없습니다. 도로명 주소로 다시 검색해 보세요."), Page.PLACES)
+
     @Test fun record() = shot("record", page = Page.RECORD)
 
     @Test fun recordEmpty() = shot("record-empty", state.copy(record = Result.success(Record(HitRate(0, 0, 0), HitRate(0, 0, 0), emptyList()))), Page.RECORD)
