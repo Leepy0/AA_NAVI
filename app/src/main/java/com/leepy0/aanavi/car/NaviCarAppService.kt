@@ -3,19 +3,26 @@ package com.leepy0.aanavi.car
 import android.content.Intent
 import androidx.car.app.CarAppService
 import androidx.car.app.CarContext
-import androidx.car.app.CarToast
 import androidx.car.app.Screen
+import androidx.car.app.ScreenManager
 import androidx.car.app.Session
+import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.model.Action
 import androidx.car.app.model.ItemList
 import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.validation.HostValidator
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.leepy0.aanavi.AaNotifier
-import com.leepy0.aanavi.Dest
-import com.leepy0.aanavi.LaunchActivity
-import com.leepy0.aanavi.Target
+import com.leepy0.aanavi.CarNav
+import com.leepy0.aanavi.NavFormat
+import com.leepy0.aanavi.PhoneNav
+import com.leepy0.aanavi.Place
+import com.leepy0.aanavi.PlaceStore
+import com.leepy0.aanavi.PlaceStore.navFormat
 import com.leepy0.aanavi.TestLog
 
 class NaviCarAppService : CarAppService() {
@@ -23,49 +30,83 @@ class NaviCarAppService : CarAppService() {
     override fun createHostValidator() = HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
 
     override fun onCreateSession() = object : Session() {
-        override fun onCreateScreen(intent: Intent): Screen {
-            handle(intent)
-            return TestScreen(carContext)
-        }
+        private var root: SuggestScreen? = null
 
-        override fun onNewIntent(intent: Intent) = handle(intent)
+        override fun onCreateScreen(intent: Intent): Screen =
+            SuggestScreen(carContext).also { root = it; it.guideTo(intent.getStringExtra(AaNotifier.EXTRA_PLACE)) }
 
-        /** 알림의 "TMAP(차앱)" 버튼으로 열렸을 때 */
-        private fun handle(intent: Intent) {
-            intent.getStringExtra(LaunchActivity.EXTRA_TARGET)?.let {
-                Target.valueOf(it).launch(carContext, "알림 버튼(차앱)")
-            }
+        override fun onNewIntent(intent: Intent) {
+            val key = intent.getStringExtra(AaNotifier.EXTRA_PLACE) ?: return
+            carContext.getCarService(ScreenManager::class.java).popToRoot()
+            root?.guideTo(key)
         }
     }
 }
 
-/** AA 화면에서 각 경로를 직접 눌러 보는 목록 */
-private class TestScreen(ctx: CarContext) : Screen(ctx) {
+/** 추천 목록. 한 줄을 누르면 바로 안내를 요청한다. 팝업으로 열렸으면 누르지 않아도 요청한다. */
+private class SuggestScreen(ctx: CarContext) : Screen(ctx) {
+    private var pendingKey: String? = null
+
+    init {
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            // 화면이 뜨기 전에는 다른 차 앱을 열 수 없어 여기까지 미룬다.
+            override fun onResume(owner: LifecycleOwner) = startPending()
+        })
+    }
+
+    fun guideTo(key: String?) {
+        pendingKey = key
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) startPending()
+    }
+
+    private fun startPending() {
+        val key = pendingKey ?: return
+        pendingKey = null
+        val place = PlaceStore.find(carContext, key)
+        if (place == null) TestLog.add(carContext, "[팝업] 삭제된 목적지: $key") else CarNav.start(carContext, place, "팝업")
+    }
+
     override fun onGetTemplate(): Template {
-        val d = Dest.load(carContext)
-        val items = ItemList.Builder()
-            .addItem(row("geo: 탐색 요청 (기본 내비)", "startCarApp ACTION_NAVIGATE") { navigate(d) })
-        listOf(Target.TMAP_RGO, Target.TMAP_GOAL, Target.NAVER).forEach { t ->
-            items.addItem(row("${t.label} (폰에서 호출)", "차앱에서 휴대폰 startActivity") { t.launch(carContext, "차 화면") })
+        val suggestions = PlaceStore.suggestions(carContext)
+        val items = ItemList.Builder().setNoItemsMessage("휴대폰의 AA 내비 시험 앱에서 목적지를 추가하세요")
+        val limit = carContext.getCarService(ConstraintManager::class.java)
+            .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
+        suggestions.take(limit - 1).forEach { s ->
+            items.addItem(row(s.place.name, s.reason) { CarNav.start(carContext, s.place, "차 화면") })
         }
-        items.addItem(row("AA 알림 다시 띄우기", "heads-up 팝업 시험") { AaNotifier.post(carContext) })
+        suggestions.firstOrNull()?.let { s ->
+            items.addItem(row("안내가 바로 시작되지 않으면", "다른 방식으로 시험") { screenManager.push(FormatScreen(carContext, s.place)) })
+        }
         return ListTemplate.Builder()
-            .setTitle("목적지: ${d.name}")
+            .setTitle("어디로 갈까요?")
             .setHeaderAction(Action.APP_ICON)
             .setSingleList(items.build())
             .build()
     }
-
-    private fun navigate(d: Dest) {
-        try {
-            carContext.startCarApp(Intent(CarContext.ACTION_NAVIGATE, d.geo))
-            TestLog.add(carContext, "[차 화면] ACTION_NAVIGATE 성공: ${d.geo}")
-        } catch (e: Exception) {
-            TestLog.add(carContext, "[차 화면] ACTION_NAVIGATE 실패: ${e.javaClass.simpleName} ${e.message}")
-            CarToast.makeText(carContext, "실패: ${e.javaClass.simpleName}", CarToast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun row(title: String, text: String, onClick: () -> Unit) =
-        Row.Builder().setTitle(title).addText(text).setOnClickListener(onClick).build()
 }
+
+/** 안내가 자동으로 시작되는 요청 방식을 찾는 화면. 마지막에 누른 방식을 다음부터 기본으로 쓴다. */
+private class FormatScreen(ctx: CarContext, private val place: Place) : Screen(ctx) {
+    override fun onGetTemplate(): Template {
+        val current = carContext.navFormat
+        val items = ItemList.Builder()
+        NavFormat.entries.forEach { f ->
+            items.addItem(row(f.label, if (f == current) "지금 쓰는 방식" else "누르면 다음부터 이 방식을 씀") {
+                carContext.navFormat = f
+                CarNav.start(carContext, place, "방식 시험", f)
+                invalidate()
+            })
+        }
+        PhoneNav.entries.forEach { t ->
+            items.addItem(row("휴대폰에서 ${t.label} 열기", "시작은 내비에서 눌러야 함") { t.launch(carContext, place, "차 화면") })
+        }
+        return ListTemplate.Builder()
+            .setTitle("${place.name} 안내 방식 시험")
+            .setHeaderAction(Action.BACK)
+            .setSingleList(items.build())
+            .build()
+    }
+}
+
+private fun row(title: String, text: String, onClick: () -> Unit) =
+    Row.Builder().setTitle(title).addText(text).setOnClickListener(onClick).build()

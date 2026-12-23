@@ -3,9 +3,14 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- "지금 위치를 목적지로" -->
+    <!-- "지금 위치 추가", 지금 있는 곳을 추천에서 빼기 -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- 앱이 꺼져 있을 때 차 블루투스 연결로 깨어나기 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
 
     <!-- Android 11+ 패키지 가시성: 내비 앱 설치 여부 확인과 URL 호출 -->
     <queries>
@@ -48,12 +53,18 @@
             </intent-filter>
         </activity>
 
-        <!-- AA 알림 버튼이 휴대폰 쪽에서 내비 URL을 여는 경로 시험용 -->
-        <activity
-            android:name=".LaunchActivity"
+        <!-- 블루투스 프로세스가 보내는 방송이라 exported여야 받는다. 시스템만 보낼 수 있는 방송이다. -->
+        <receiver
+            android:name=".CarWakeReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+            </intent-filter>
+        </receiver>
+        <service
+            android:name=".CarWaitJob"
             android:exported="false"
-            android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.NoDisplay" />
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
             android:name=".car.NaviCarAppService"

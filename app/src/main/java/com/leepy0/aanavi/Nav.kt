@@ -4,60 +4,68 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import androidx.car.app.CarContext
+import androidx.car.app.CarToast
+import com.leepy0.aanavi.PlaceStore.navFormat
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 시험용 목적지. 휴대폰 화면에서 바꾸면 모든 경로가 같은 값을 쓴다. */
-data class Dest(val name: String, val lat: Double, val lng: Double) {
-    val geo: Uri get() = Uri.parse("geo:$lat,$lng")
+/**
+ * 차 화면 내비(마지막에 쓴 내비)에 안내를 요청하는 주소 형식.
+ * 문서상 셋 다 목적지를 바꾸고 안내를 시작하는 요청이지만, TMAP·네이버가 어느 것을 받는지는 실차에서 확인해야 한다.
+ * https://developer.android.com/develop/devices/assistant/intents-assistant-nav-app
+ */
+enum class NavFormat(val label: String) {
+    COORD("방식 1: 좌표"),
+    COORD_NAME("방식 2: 좌표와 이름"),
+    NAVIGATION("방식 3: 안내 시작 명시");
 
-    companion object {
-        private const val PREFS = "dest"
+    fun uri(p: Place): Uri {
+        val at = "${p.lat},${p.lng}"
+        return Uri.parse(
+            when (this) {
+                COORD -> "geo:$at"
+                COORD_NAME -> "geo:$at?q=$at(${Uri.encode(p.name)})"
+                NAVIGATION -> "geo:$at?q=${Uri.encode(p.name)}&mode=d&intent=navigation"
+            }
+        )
+    }
+}
 
-        fun load(ctx: Context): Dest {
-            val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            return Dest(
-                p.getString("name", "강남역")!!,
-                p.getString("lat", "37.4979")!!.toDouble(),
-                p.getString("lng", "127.0276")!!.toDouble(),
-            )
-        }
-
-        fun save(ctx: Context, d: Dest) {
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString("name", d.name).putString("lat", d.lat.toString()).putString("lng", d.lng.toString())
-                .apply()
+object CarNav {
+    /** 차 화면 내비에 안내를 요청한다. 요청이 거절되면 차 화면에 알리고 기록한다. */
+    fun start(car: CarContext, p: Place, from: String, format: NavFormat = car.navFormat): Boolean {
+        val uri = format.uri(p)
+        return try {
+            car.startCarApp(Intent(CarContext.ACTION_NAVIGATE, uri))
+            PlaceStore.recordVisit(car, p)
+            TestLog.add(car, "[$from] ${p.name} 안내 요청(${format.label}): $uri")
+            true
+        } catch (e: Exception) {
+            TestLog.add(car, "[$from] ${p.name} 안내 요청 실패(${format.label}): ${e.javaClass.simpleName} ${e.message}")
+            CarToast.makeText(car, "내비에 안내를 요청하지 못했습니다", CarToast.LENGTH_LONG).show()
+            false
         }
     }
 }
 
-/** 휴대폰 쪽에서 내비 앱을 여는 방법들. 어느 것이 AA 화면에 확인 없이 안내를 띄우는지가 시험 대상. */
-enum class Target(val label: String) {
-    TMAP_RGO("TMAP rGoX"),
-    TMAP_GOAL("TMAP goalx"),
-    NAVER("네이버 nmap"),
-    GEO("geo: (선택창)");
+/** 휴대폰에서 내비 앱을 직접 여는 방법. 목적지는 들어가지만 안내 시작은 내비에서 한 번 눌러야 한다. */
+enum class PhoneNav(val label: String) {
+    TMAP("TMAP"),
+    NAVER("네이버 지도");
 
-    fun intent(d: Dest): Intent {
-        val n = Uri.encode(d.name)
+    fun launch(ctx: Context, p: Place, from: String) {
+        val n = Uri.encode(p.name)
         val uri = when (this) {
-            // TMAP 공식 문서가 없어 알려진 두 형식을 모두 시험한다
-            TMAP_RGO -> "tmap://route?rGoName=$n&rGoX=${d.lng}&rGoY=${d.lat}"
-            TMAP_GOAL -> "tmap://route?goalname=$n&goalx=${d.lng}&goaly=${d.lat}"
-            NAVER -> "nmap://navigation?dlat=${d.lat}&dlng=${d.lng}&dname=$n&appname=com.leepy0.aanavi"
-            GEO -> "geo:${d.lat},${d.lng}?q=${d.lat},${d.lng}($n)"
+            TMAP -> "tmap://route?goalname=$n&goalx=${p.lng}&goaly=${p.lat}"
+            NAVER -> "nmap://navigation?dlat=${p.lat}&dlng=${p.lng}&dname=$n&appname=${ctx.packageName}"
         }
-        return Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    }
-
-    /** 실패해도 앱이 죽지 않게 하고 결과를 기록만 한다. */
-    fun launch(ctx: Context, from: String) {
-        val i = intent(Dest.load(ctx))
         try {
-            ctx.startActivity(i)
-            TestLog.add(ctx, "[$from] $label 호출 성공: ${i.data}")
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            PlaceStore.recordVisit(ctx, p)
+            TestLog.add(ctx, "[$from] $label 호출: $uri")
         } catch (e: Exception) {
             TestLog.add(ctx, "[$from] $label 실패: ${e.javaClass.simpleName} ${e.message}")
         }
@@ -72,7 +80,7 @@ object TestLog {
 
     fun add(ctx: Context, msg: String) {
         Log.i(TAG, msg)
-        val t = SimpleDateFormat("HH:mm:ss", Locale.KOREA).format(Date())
+        val t = SimpleDateFormat("MM-dd HH:mm:ss", Locale.KOREA).format(Date())
         file(ctx).appendText("$t $msg\n")
     }
 
