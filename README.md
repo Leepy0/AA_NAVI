@@ -42,7 +42,7 @@ Android Auto 연결 직후 차 화면에 목적지 추천 팝업을 띄우고, �
 
 ## 화면 확인
 
-`ScreenshotTest`가 휴대폰 화면을 예시 자료로 그려 `app/build/screenshots`에 남기고, 차 화면 템플릿이 만들어지는지 확인한다. CI는 이 그림을 `screenshots` 아티팩트로 올린다. 차 화면의 실제 모양은 Android Auto가 그리므로 차나 [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu)에서 봐야 한다.
+`ScreenshotTest`가 휴대폰 화면을 예시 자료로 그려 `app/build/screenshots`에 남기고, 차 화면 템플릿이 만들어지는지 확인한다. CI는 이 그림을 `screenshots` 아티팩트로 올린다. 출시 빌드는 크기를 줄이려고 쓰지 않는 코드와 64비트 ARM이 아닌 지도 파일을 빼므로, x86 에뮬레이터에서 볼 때는 `-PemulatorAbi`를 붙여 빌드하고 지도 글자가 나오게 에뮬레이터를 `-gpu swangle_indirect`로 켠다. 차 화면의 실제 모양은 Android Auto가 그리므로 차나 [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu)에서 봐야 한다.
 
 ## 자동 업데이트
 

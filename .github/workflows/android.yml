@@ -106,11 +106,6 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
-      - name: Show sizes
-        run: |
-          ls -l app/build/outputs/bundle/playRelease/*.aab app/build/outputs/apk/github/release/*.apk
-          unzip -v app/build/outputs/bundle/playRelease/*.aab | sort -k3 -nr | head -8
-
       # Google Play Console에 직접 올릴 파일. 서명 키가 없으면 Play가 받지 않으므로 만들지 않는다.
       - name: Upload Play bundle
         if: steps.signing.outputs.available == 'true'
