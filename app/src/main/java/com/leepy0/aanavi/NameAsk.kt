@@ -43,32 +43,38 @@ object NameAsk {
         if (place == null) app.nameAskKey = null else request(app, place)
     }
 
-    /** 아직 주소를 못 찾은 장소들의 주소를 다시 찾는다. 하나라도 바뀌면 [onChange] */
+    /** 아직 주소를 못 찾은 장소들의 주소를 찾는다. 하나라도 바뀌면 [onChange] */
     fun retryAddresses(ctx: Context, onChange: () -> Unit) {
         val app = ctx.applicationContext
-        PlaceStore.places(app).filter { it.unnamed && it.name.startsWith(PlaceCodec.AUTO_NAME) }.forEach { p ->
+        PlaceStore.places(app).filter { it.address == null }.forEach { p ->
             fillAddress(app, p) { if (it) onChange() }
         }
     }
 
-    /** [done]은 메인 스레드에서 불린다. 이름이 바뀌었으면 true */
+    /** 그 자리의 짧은 주소. 통신을 기다리므로 메인 스레드에서 부르지 말 것. 찾지 못하면 null */
+    fun addressAt(ctx: Context, at: LatLng): String? = if (!Geocoder.isPresent()) null else runCatching {
+        @Suppress("DEPRECATION")
+        Geocoder(ctx, Locale.KOREA).getFromLocation(at.lat, at.lng, 1)?.firstOrNull()?.getAddressLine(0)
+    }.getOrNull()?.let(::shortAddress)
+
+    /** 주소를 찾아 저장하고, 아직 "자주 가는 곳 1" 같은 이름이면 주소로 바꾼다. [done]은 메인 스레드에서 불리고, 바뀌었으면 true */
     private fun fillAddress(app: Context, place: Place, done: (Boolean) -> Unit) {
         val main = Handler(Looper.getMainLooper())
-        if (!place.name.startsWith(PlaceCodec.AUTO_NAME) || !Geocoder.isPresent()) {
+        if (place.address != null || !Geocoder.isPresent()) {
             main.post { done(false) }
             return
         }
         thread {
-            val address = runCatching {
-                @Suppress("DEPRECATION")
-                Geocoder(app, Locale.KOREA).getFromLocation(place.lat, place.lng, 1)?.firstOrNull()?.getAddressLine(0)
-            }.getOrNull()?.let(::shortAddress)
+            val address = addressAt(app, place.at)
             main.post {
-                // 찾는 사이 사용자가 이름을 정했으면 그대로 둔다.
+                // 찾는 사이 사용자가 이름을 정했으면 이름은 그대로 둔다.
                 val now = PlaceStore.find(app, place.key)
-                val change = address != null && now != null && now.unnamed
-                if (change) PlaceStore.put(app, now.copy(name = address))
-                TestLog.add(app, if (address == null) "주소를 찾지 못함: ${place.name}" else "주소로 이름 붙임: $address")
+                val change = address != null && now != null
+                if (change) {
+                    val rename = now.unnamed && now.name.startsWith(PlaceCodec.AUTO_NAME)
+                    PlaceStore.put(app, now.copy(name = if (rename) address else now.name, address = address))
+                }
+                TestLog.add(app, if (address == null) "주소를 찾지 못함: ${place.name}" else "주소 찾음: ${place.name}, $address")
                 done(change)
             }
         }

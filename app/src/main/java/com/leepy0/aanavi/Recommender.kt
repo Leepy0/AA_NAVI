@@ -19,6 +19,7 @@ data class LatLng(val lat: Double, val lng: Double)
  * @param hidden 추천에서 뺀 장소. 기록은 남긴다.
  * @param unnamed 이름을 앱이 붙였고 사용자가 아직 정하지 않은 장소
  * @param icon 사용자가 고른 아이콘. 없으면 이름으로 짐작한다.
+ * @param address 목록에 보여 줄 짧은 주소. 아직 찾지 못했으면 null
  */
 data class Place(
     val name: String,
@@ -28,6 +29,7 @@ data class Place(
     val hidden: Boolean = false,
     val unnamed: Boolean = false,
     val icon: PlaceIcon? = null,
+    val address: String? = null,
 ) {
     /** 같은 좌표면 이름이 달라도 같은 곳으로 본다. */
     val key: String get() = String.format(Locale.US, "%.5f,%.5f", lat, lng)
@@ -189,10 +191,10 @@ object PlaceCodec {
 
     fun encodePlaces(list: List<Place>) = list.joinToString("\n") {
         "${it.lat}\t${it.lng}\t${clean(it.name)}\t${if (it.auto) "a" else ""}${if (it.hidden) "h" else ""}${if (it.unnamed) "u" else ""}" +
-            (it.icon?.let { icon -> "\t${icon.name}" } ?: "")
+            "\t${it.icon?.name.orEmpty()}\t${clean(it.address.orEmpty())}"
     }
 
-    /** 0.1.4까지는 표시 칸이, 0.2.1까지는 아이콘 칸이 없었다. */
+    /** 0.1.4까지는 표시 칸이, 0.2.1까지는 아이콘 칸이, 0.3.0까지는 주소 칸이 없었다. */
     fun decodePlaces(text: String): List<Place> = text.lines().mapNotNull { line ->
         val f = line.split("\t")
         val lat = f.getOrNull(0)?.toDoubleOrNull()
@@ -202,7 +204,8 @@ object PlaceCodec {
         if (lat == null || lng == null || name == null) null else {
             // 0.2.1까지는 앱이 붙인 이름을 표시하지 않았다.
             val unnamed = 'u' in flags || ('a' in flags && name.startsWith(AUTO_NAME))
-            Place(name, lat, lng, 'a' in flags, 'h' in flags, unnamed, PlaceIcon.entries.find { it.name == f.getOrNull(4) })
+            val icon = PlaceIcon.entries.find { it.name == f.getOrNull(4) }
+            Place(name, lat, lng, 'a' in flags, 'h' in flags, unnamed, icon, f.getOrNull(5)?.trim()?.ifEmpty { null })
         }
     }
 
