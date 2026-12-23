@@ -98,11 +98,6 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-      - name: TEMP print screenshots
-        if: success() || failure()
-        run: |
-          for f in app/build/screenshots/*.png; do echo "IMG-BEGIN $(basename $f)"; base64 -w 4000 "$f"; echo "IMG-END"; done
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
