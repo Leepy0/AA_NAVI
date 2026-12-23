@@ -21,7 +21,9 @@ val releaseKeyPassword: String? = System.getenv("AA_NAVI_KEYSTORE_PASSWORD")
 
 android {
     namespace = "com.leepy0.aanavi"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.leepy0.aanavi"

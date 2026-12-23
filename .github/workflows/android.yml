@@ -47,7 +47,7 @@ jobs:
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" --install "platforms;android-37.0" "build-tools;36.1.0" > /dev/null
+          "$SDKMANAGER" --install "platforms;android-37.1" "build-tools;36.1.0" > /dev/null
           echo "sdk.dir=$ANDROID_HOME" > local.properties
 
       - name: Decode signing key
