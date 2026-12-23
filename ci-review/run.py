@@ -22,27 +22,30 @@ def c(e):
 def find(t,exact=False):
     f=[e for e in nodes() for v in (e.get('text'),e.get('content-desc')) if v and (v==t if exact else t in v)]
     return f
+def calm():
+    f=find('Wait',True)
+    if f and find("isn't responding"): x,y=c(f[0]); sh(f'input tap {x} {y}'); time.sleep(4)
 def tap(*ts,exact=False,wait=1.5,must=True,last=False):
     for _ in range(3):
         for t in ts:
             f=find(t,exact)
             if f:
                 x,y=c(f[-1 if last else 0]); sh(f'input tap {x} {y}'); time.sleep(wait); return True
-        time.sleep(1)
+        calm(); time.sleep(1)
     if must: print('NOT FOUND',ts, [e.get('text') or e.get('content-desc') for e in nodes() if e.get('text') or e.get('content-desc')])
     return False
 def down(k=1):
     for _ in range(k): sh('input swipe 540 1700 540 700 250'); time.sleep(.8)
 def up(k=3):
     for _ in range(k): sh('input swipe 540 800 540 1900 150'); time.sleep(.5)
-def start(): sh(f'am force-stop {P}'); sh(f'am start -n {P}/.MainActivity'); time.sleep(3)
+def start(): sh(f'am force-stop {P}'); sh(f'am start -n {P}/.MainActivity'); time.sleep(4); calm()
 def geo(la,lo): adb('emu','geo','fix',str(lo),str(la)); time.sleep(2)
 def step(f):
     try: f()
     except Exception: traceback.print_exc()
 adb('wait-for-device')
 while sh('getprop sys.boot_completed').strip()!='1': time.sleep(2)
-time.sleep(8); sh('settings put system screen_off_timeout 1800000'); sh('input keyevent 82'); sh('settings put global window_animation_scale 0'); sh('settings put global transition_animation_scale 0'); sh('settings put global animator_duration_scale 0')
+time.sleep(45); sh('settings put system screen_off_timeout 1800000'); sh('input keyevent 82'); sh('settings put global window_animation_scale 0'); sh('settings put global transition_animation_scale 0'); sh('settings put global animator_duration_scale 0')
 sh('settings put system time_12_24 12'); sh('setprop persist.sys.timezone Asia/Seoul'); sh('cmd alarm set-timezone Asia/Seoul')
 print(adb('install','-r','app/build/outputs/apk/play/debug/app-play-debug.apk',ok=False))
 sh('cmd locale set-app-locales '+P+' --locales ko-KR')
