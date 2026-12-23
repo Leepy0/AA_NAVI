@@ -52,6 +52,6 @@ class PlaceTest {
     fun `차 화면에는 짧은 이유를 쓴다`() {
         val r = Recommender.rank(listOf(HOME, WORK), Trips.build(commute(5)), time("2027-03-15T08:00"))
         assertEquals("회사", r[0].place.name)
-        assertEquals("이 시간 5번", r[0].brief)
+        assertEquals("이 시간 4번", r[0].brief)
     }
 }

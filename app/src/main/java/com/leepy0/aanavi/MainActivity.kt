@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity(), AppActions {
                 SetupItem(
                     "내 차", R.drawable.ic_car, ok,
                     when {
-                        ok -> "${car?.second} · 누르면 다른 차로 바꾸기"
+                        ok -> "${car.second} · 누르면 다른 차로 바꾸기"
                         !near -> "근처 기기 권한 필요"
                         car == null -> "등록하지 않음"
                         else -> "${car.second} · 다시 등록 필요"

@@ -67,7 +67,7 @@ object NameAsk {
                 // 찾는 사이 사용자가 이름을 정했으면 그대로 둔다.
                 val now = PlaceStore.find(app, place.key)
                 val change = address != null && now != null && now.unnamed
-                if (change) PlaceStore.put(app, now!!.copy(name = address!!))
+                if (change) PlaceStore.put(app, now.copy(name = address))
                 TestLog.add(app, if (address == null) "주소를 찾지 못함: ${place.name}" else "주소로 이름 붙임: $address")
                 done(change)
             }

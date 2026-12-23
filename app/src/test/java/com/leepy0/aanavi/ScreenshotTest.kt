@@ -69,8 +69,10 @@ class ScreenshotTest {
     )
 
     private fun shot(name: String, state: UiState = this.state, page: Page = Page.HOME, dark: Boolean = false, ask: Ask? = null) {
+        // 이름 칸의 커서가 계속 깜박여 화면이 멈추기를 기다릴 수 없으므로 시간을 직접 흘려보낸다.
+        compose.mainClock.autoAdvance = false
         compose.setContent { AaNaviTheme(dark) { AppScreen(state, NoActions, ask, {}, page) } }
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
         // 대화상자가 떠 있으면 뿌리가 둘이고 마지막이 대화상자다.
         val roots = compose.onAllNodes(isRoot())
         save(name, roots[roots.fetchSemanticsNodes().lastIndex].captureToImage().asAndroidBitmap())
