@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -42,6 +42,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -51,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,7 +62,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -95,6 +101,9 @@ data class SetupItem(
     val problem: String,
     val why: String,
     val action: String,
+    /** 없어도 추천은 뜨는 것이면 첫 화면에서 미룰 수 있다. */
+    val onLater: (() -> Unit)? = null,
+    val later: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -158,6 +167,8 @@ fun AppScreen(state: UiState, actions: AppActions, ask: Ask?, onAskDone: () -> U
     var page by rememberSaveable { mutableStateOf(start) }
     val back = page.back ?: Page.HOME.takeIf { page != Page.HOME }
     BackHandler(enabled = back != null) { back?.let { page = it } }
+    // 가로로 돌리면 세로가 좁으므로 아래 메뉴를 왼쪽으로 옮긴다.
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
     Scaffold(
         topBar = {
             TopAppBar(
@@ -171,7 +182,7 @@ fun AppScreen(state: UiState, actions: AppActions, ask: Ask?, onAskDone: () -> U
             )
         },
         bottomBar = {
-            if (page.back == null) NavigationBar {
+            if (page.back == null && !wide) NavigationBar {
                 Page.entries.filter { it.back == null }.forEach { p ->
                     NavigationBarItem(
                         selected = p == page,
@@ -185,18 +196,29 @@ fun AppScreen(state: UiState, actions: AppActions, ask: Ask?, onAskDone: () -> U
     ) { inner ->
         // 화면을 옮기면 맨 위부터 보이게 스크롤을 화면마다 따로 둔다.
         androidx.compose.runtime.key(page) {
-            Column(
-                // 가로로 돌리거나 넓은 화면에서는 줄이 너무 길어지지 않게 가운데로 모은다.
-                Modifier.fillMaxSize().padding(inner).imePadding().verticalScroll(rememberScrollState())
-                    .wrapContentWidth().widthIn(max = 640.dp)
-                    .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-            ) {
-                when (page) {
-                    Page.HOME -> Home(state, actions, toPlaces = { page = Page.PLACES })
-                    Page.PLACES -> Places(state, actions)
-                    Page.RECORD -> Records(state)
-                    Page.SETTINGS -> Settings(state, actions, toTools = { page = Page.TOOLS })
-                    Page.TOOLS -> Tools(state, actions)
+            Row(Modifier.fillMaxSize().padding(inner).consumeWindowInsets(inner)) {
+                if (wide && page.back == null) NavigationRail {
+                    Page.entries.filter { it.back == null }.forEach { p ->
+                        NavigationRailItem(
+                            selected = p == page,
+                            onClick = { page = p },
+                            icon = { Icon(painterResource(if (p == page) p.iconOn else p.icon), null) },
+                            label = { Text(p.title) },
+                        )
+                    }
+                }
+                Column(
+                    // 넓은 화면에서는 줄이 너무 길어지지 않게 한다.
+                    Modifier.weight(1f).imePadding().verticalScroll(rememberScrollState())
+                        .widthIn(max = 640.dp).padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                ) {
+                    when (page) {
+                        Page.HOME -> Home(state, actions, toPlaces = { page = Page.PLACES })
+                        Page.PLACES -> Places(state, actions)
+                        Page.RECORD -> Records(state)
+                        Page.SETTINGS -> Settings(state, actions, toTools = { page = Page.TOOLS })
+                        Page.TOOLS -> Tools(state, actions)
+                    }
                 }
             }
         }
@@ -206,7 +228,7 @@ fun AppScreen(state: UiState, actions: AppActions, ask: Ask?, onAskDone: () -> U
 
 @Composable
 private fun Home(state: UiState, actions: AppActions, toPlaces: () -> Unit) {
-    val problem = state.setup.firstOrNull { !it.ok }
+    val problem = state.setup.firstOrNull { !it.ok && !it.later }
     if (problem != null) Problem(problem)
     else Row(Modifier.padding(start = 4.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_ok), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
@@ -263,6 +285,9 @@ private fun Problem(item: SetupItem) = Surface(
             Modifier.fillMaxWidth().heightIn(min = 48.dp),
             colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.tertiary, MaterialTheme.colorScheme.onTertiary),
         ) { Text(item.action) }
+        item.onLater?.let {
+            TextButton(it, Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onTertiaryContainer)) { Text("나중에") }
+        }
     }
 }
 
@@ -360,8 +385,9 @@ private fun RecordContent(r: Record) {
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                 drawStopIndicator = {},
             )
-            Muted("지난 주행 ${r.replay.drives}번에 되돌려 보니 ${r.replay.top1}번 맞음 · 추천 3곳 안에는 ${r.replay.top3}번")
-            if (r.popup.drives > 0) Muted("실제로 띄운 팝업은 ${r.popup.drives}번 중 ${r.popup.top1}번 맞음", Modifier.padding(top = 4.dp))
+            Muted("지난 주행 ${r.replay.drives}번 중 ${r.replay.top1}번 맞음")
+            Muted("추천 3곳 안에 있던 주행은 ${r.replay.top3}번", Modifier.padding(top = 4.dp))
+            if (r.popup.drives > 0) Muted("차에 실제로 띄운 팝업은 ${r.popup.drives}번 중 ${r.popup.top1}번 맞음", Modifier.padding(top = 4.dp))
         }
     }
     Section("최근 주행")
@@ -464,6 +490,8 @@ private fun AskDialog(ask: Ask, done: () -> Unit) {
             },
         )
         is Ask.Name -> {
+            val focus = remember(ask) { FocusRequester() }
+            LaunchedEffect(ask) { focus.requestFocus() }
             // 새 이름을 바로 칠 수 있게 원래 이름을 모두 골라 둔다.
             var name by remember(ask) { mutableStateOf(TextFieldValue(ask.initial, TextRange(0, ask.initial.length))) }
             val save = { done(); ask.onSave(name.text) }
@@ -477,7 +505,7 @@ private fun AskDialog(ask: Ask, done: () -> Unit) {
                         ask.detail?.let { Text(it, Modifier.padding(bottom = 16.dp)) }
                         OutlinedTextField(
                             name, { name = it },
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().focusRequester(focus),
                             placeholder = { Text("예: 집, 회사") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),

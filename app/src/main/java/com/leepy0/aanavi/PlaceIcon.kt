@@ -29,7 +29,7 @@ enum class PlaceIcon(val label: String, @DrawableRes val res: Int, private varar
 
         fun of(p: Place): PlaceIcon = p.icon
             ?: (if (p.unnamed) PARKING.takeIf { p.auto } else entries.find { i -> i.words.any { p.name.contains(it, ignoreCase = true) } })
-            ?: if (p.auto) PARKING else PIN
+            ?: PIN
 
         /** 차 화면에 넣을 둥근 아이콘. 1순위만 강조색이다. */
         fun tile(ctx: Context, p: Place, highlight: Boolean): Bitmap = tile(ctx, of(p).res, highlight)

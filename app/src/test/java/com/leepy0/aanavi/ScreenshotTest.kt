@@ -9,8 +9,9 @@ import androidx.car.app.testing.ScreenController
 import androidx.car.app.testing.TestCarContext
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.lifecycle.Lifecycle
 import com.leepy0.aanavi.car.SuggestScreen
 import com.leepy0.aanavi.ui.AaNaviTheme
@@ -68,12 +69,10 @@ class ScreenshotTest {
         version = "0.3.0",
     )
 
-    private fun shot(name: String, state: UiState = this.state, page: Page = Page.HOME, dark: Boolean = false, ask: Ask? = null) {
-        compose.setContent { AaNaviTheme(dark) { AppScreen(state, NoActions, ask, {}, page) } }
+    private fun shot(name: String, state: UiState = this.state, page: Page = Page.HOME, dark: Boolean = false) {
+        compose.setContent { AaNaviTheme(dark) { AppScreen(state, NoActions, null, {}, page) } }
         compose.waitForIdle()
-        // 대화상자가 떠 있으면 뿌리가 둘이고 마지막이 대화상자다.
-        val roots = compose.onAllNodes(isRoot())
-        save(name, roots[roots.fetchSemanticsNodes().lastIndex].captureToImage().asAndroidBitmap())
+        save(name, compose.onRoot().captureToImage().asAndroidBitmap())
     }
 
     private fun save(name: String, bitmap: Bitmap) {
@@ -106,7 +105,16 @@ class ScreenshotTest {
     @Test fun tools() = shot("tools", page = Page.TOOLS)
 
     // 글을 넣는 대화상자는 커서가 계속 깜박여 여기서는 그릴 수 없다.
-    @Test fun confirmDialog() = shot("confirm-dialog", ask = Ask.Confirm("집 삭제", "목록에서 지우고 더 이상 추천하지 않습니다.", "삭제", danger = true) {})
+    @Test
+    fun confirmDialog() {
+        val ask = Ask.Confirm("집 삭제", "목록에서 지우고 더 이상 추천하지 않습니다.", "삭제", danger = true) {}
+        compose.setContent { AaNaviTheme { AppScreen(state, NoActions, ask, {}) } }
+        compose.onNodeWithText("삭제").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "ko-w891dp-h411dp-land-xhdpi")
+    fun homeLandscape() = shot("home-landscape")
 
     private fun carScreen(vararg places: Place): Any {
         val ctx = RuntimeEnvironment.getApplication()

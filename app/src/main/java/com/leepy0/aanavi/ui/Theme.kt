@@ -10,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 
@@ -66,8 +67,9 @@ private val Dark = darkColorScheme(
     outlineVariant = Color(0xFF2B303C),
 )
 
-// 한글이 낱말 중간에서 줄바꿈되지 않게 한다. 지원하지 않는 Android 버전에서는 예전처럼 바뀐다.
+// 한글이 낱말 중간에서 줄바꿈되지 않게 한다. 휴대폰 언어가 한국어가 아니어도 되도록 글의 언어를 정해 둔다. 지원하지 않는 Android 버전에서는 예전처럼 바뀐다.
 private fun TextStyle.byWord() = copy(
+    localeList = LocaleList("ko"),
     lineBreak = LineBreak(LineBreak.Strategy.HighQuality, LineBreak.Strictness.Normal, LineBreak.WordBreak.Phrase)
 )
 

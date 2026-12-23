@@ -43,12 +43,14 @@ def step(f):
 adb('wait-for-device')
 while sh('getprop sys.boot_completed').strip()!='1': time.sleep(2)
 time.sleep(8); sh('settings put system screen_off_timeout 1800000'); sh('input keyevent 82'); sh('settings put global window_animation_scale 0'); sh('settings put global transition_animation_scale 0'); sh('settings put global animator_duration_scale 0')
-sh('cmd locale set-app-locales '+P+' --locales ko-KR'); sh('settings put system time_12_24 12'); sh('setprop persist.sys.timezone Asia/Seoul'); sh('cmd alarm set-timezone Asia/Seoul')
+sh('settings put system time_12_24 12'); sh('setprop persist.sys.timezone Asia/Seoul'); sh('cmd alarm set-timezone Asia/Seoul')
 print(adb('install','-r','app/build/outputs/apk/play/debug/app-play-debug.apk',ok=False))
+sh('cmd locale set-app-locales '+P+' --locales ko-KR')
 def first():
     geo(37.5665,126.9780); start(); shot('first-permission')
     tap('알림 허용'); shot('notif-permission'); tap('Allow','허용',exact=True); shot('home-loc'); tap('장소 추가'); shot('places-empty')
     tap('지금 위치 추가'); shot('loc-permission'); tap('While using','앱 사용 중에만 허용'); time.sleep(6); shot('name-new')
+    print('focused',[e.get('text') for e in nodes() if e.get('focused')=='true'])
     if find('저장',True):
         sh('input text Station'); shot('name-typed'); tap('저장',exact=True); shot('places-one')
     tap('주소나 장소 이름'); shot('search-keyboard'); sh('input text Gangnam%sStation'); sh('input keyevent 66'); time.sleep(5); shot('search-result'); sh('input keyevent 4'); time.sleep(1); sh('input keyevent 4')
@@ -83,17 +85,17 @@ def tour(tag=''):
 def manage():
     tap('장소',exact=True,last=True); tap('헬스장 관리'); shot('menu'); tap('아이콘 바꾸기'); shot('icons'); tap('카페',exact=True,last=True); shot('icon-changed'); tap('헬스장 관리'); tap('추천에서 빼기'); shot('hidden'); tap('헬스장 관리'); tap('다시 추천하기'); tap('헬스장 관리'); tap('삭제',exact=True); shot('delete'); tap('취소'); tap('추천',exact=True,last=True)
 def always():
-    tap('안내 보기',must=False) or (tap('설정',exact=True),tap('위치',exact=True)); shot('always-notice'); tap('동의하고 계속'); time.sleep(2); shot('always-system'); tap('Allow all the time','항상 허용'); sh('input keyevent 4'); time.sleep(1); start(); shot('after-always')
+    tap('안내 보기',must=False) or (tap('설정',exact=True),tap('위치',exact=True)); shot('always-notice'); tap('동의하고 계속'); time.sleep(2); shot('always-system'); tap('Allow all the time','항상 허용'); sh('input keyevent 4'); time.sleep(1); start(); shot('after-always'); tap('나중에'); shot('car-later')
 def drive():
     tap('설정',exact=True); down(); tap('시험 도구'); down(); tap('차 없이 연결'); sh('input keyevent 3'); geo(37.5665,126.9780); time.sleep(3.5); shot('popup-phone'); time.sleep(9); 
     for i in range(3): time.sleep(2.5); shot(f'name-notif-{i}')
     sh('cmd statusbar expand-notifications'); time.sleep(2); shot('shade'); tap('이름 입력','이름 입력'.upper(),must=False); time.sleep(1); shot('reply'); sh('input text Office'); 
-    tap('Send','보내기',must=False); time.sleep(1); shot('reply-sent'); sh('cmd statusbar collapse'); start(); tap('장소',exact=True,last=True); down(); shot('places-named'); tap('Office',must=False)
+    tap('Send','보내기',must=False); time.sleep(.5); shot('reply-sent'); sh('cmd statusbar collapse'); start(); tap('장소',exact=True,last=True); down(); shot('places-named'); tap('Office',must=False)
     print(sh('logcat -d -s AANAVI')[-4000:])
 def looks():
     sh('cmd uimode night yes'); time.sleep(3); start(); shot('dark-home'); tap('장소',exact=True,last=True); shot('dark-places'); tap('기록',exact=True,last=True); shot('dark-record'); tap('설정',exact=True); shot('dark-settings'); sh('cmd uimode night no'); time.sleep(2)
-    sh('settings put system font_scale 2.0'); time.sleep(3); start(); sh('input keyevent 4'); shot('big-home'); tap('장소',exact=True,last=True); shot('big-places'); tap('기록',exact=True,last=True); shot('big-record'); sh('settings put system font_scale 1.0'); time.sleep(3)
-    sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); time.sleep(3); start(); shot('land-record'); tap('추천',exact=True,last=True); shot('land-home'); sh('settings put system user_rotation 0')
+    sh('settings put system font_scale 2.0'); time.sleep(3); start(); shot('big-home'); tap('장소',exact=True,last=True); shot('big-places'); tap('기록',exact=True,last=True); shot('big-record'); sh('settings put system font_scale 1.0'); time.sleep(3)
+    sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 1'); time.sleep(3); start(); shot('land-home'); tap('장소',exact=True,last=True); shot('land-places'); sh('settings put system user_rotation 0')
     sh('wm size 720x1280'); sh('wm density 320'); time.sleep(3); start(); shot('small-home'); sh('wm size reset'); sh('wm density reset')
 import sys
 if sys.argv[1]=='a': fs=(first,restore,tour,manage)

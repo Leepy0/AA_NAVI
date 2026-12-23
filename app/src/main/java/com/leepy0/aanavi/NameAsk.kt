@@ -94,8 +94,8 @@ object NameAsk {
         )
         val n = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_pin)
-            .setContentTitle("새로 저장한 곳의 이름을 정해 주세요")
-            .setContentText("${place.name} · 다음부터 이 이름으로 추천합니다")
+            .setContentTitle("${place.name}, 어떤 곳인가요?")
+            .setContentText(if (place.auto) "자주 주차해서 저장했습니다. 이름을 정해 주세요" else "차에서 저장했습니다. 이름을 정해 주세요")
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setLocalOnly(true)
@@ -114,6 +114,22 @@ object NameAsk {
         }
     }
 
+    /** 입력을 받은 알림은 바꿔 띄워야 '보내는 중' 표시가 끝난다. 저장된 것을 잠깐 보여 주고 사라진다. */
+    fun saved(ctx: Context, name: String) {
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_ok)
+            .setContentTitle("'$name' 이름으로 저장했습니다")
+            .setOnlyAlertOnce(true)
+            .setLocalOnly(true)
+            .setTimeoutAfter(5_000)
+            .build()
+        try {
+            NotificationManagerCompat.from(ctx).notify(ID, n)
+        } catch (e: SecurityException) {
+            TestLog.add(ctx, "알림 권한이 없어 저장 확인을 띄우지 못함: ${e.message}")
+        }
+    }
+
     fun cancel(ctx: Context) = NotificationManagerCompat.from(ctx).cancel(ID)
 }
 
@@ -122,9 +138,9 @@ class NameReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val name = PlaceCodec.clean(RemoteInput.getResultsFromIntent(intent)?.getCharSequence(NameAsk.INPUT)?.toString().orEmpty())
         val place = intent.getStringExtra(NameAsk.EXTRA_RENAME)?.let { PlaceStore.find(ctx, it) }
-        if (name.isNotBlank() && place != null) PlaceStore.put(ctx, place.copy(name = name, unnamed = false))
-        // 입력을 받은 알림은 지워야 '보내는 중' 표시가 끝난다.
-        NameAsk.cancel(ctx)
+        if (name.isBlank() || place == null) return NameAsk.cancel(ctx)
+        PlaceStore.put(ctx, place.copy(name = name, unnamed = false))
+        NameAsk.saved(ctx, name)
     }
 }
 

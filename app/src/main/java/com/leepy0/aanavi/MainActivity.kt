@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.leepy0.aanavi.PlaceStore.carBluetooth
+import com.leepy0.aanavi.PlaceStore.carLater
 import com.leepy0.aanavi.PlaceStore.carWatched
 import com.leepy0.aanavi.PlaceStore.navFormat
 import com.leepy0.aanavi.PlaceStore.popupDirect
@@ -158,7 +159,12 @@ class MainActivity : ComponentActivity(), AppActions {
                     if (near) "차에 탈 때 앱이 미리 깨어 있어 추천이 빨리 뜹니다. 차 블루투스가 연결된 상태에서 등록하면 좋습니다."
                     else "앱이 꺼져 있으면 차에 연결된 것을 알아채지 못합니다.",
                     if (near) "차 블루투스 등록" else "근처 기기 허용",
-                    ::pickCar,
+                    onLater = {
+                        carLater = true
+                        refresh()
+                    },
+                    later = carLater,
+                    onClick = ::pickCar,
                 )
             )
         }
@@ -362,6 +368,7 @@ class MainActivity : ComponentActivity(), AppActions {
                 ) {
                     PlaceStore.restore(this, text)
                     refresh()
+                    toast("가져왔습니다. 장소 ${PlaceStore.places(this).size}곳")
                 }
             }
         }
