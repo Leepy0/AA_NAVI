@@ -224,9 +224,14 @@ private fun MapCanvas(pick: MapPick, modifier: Modifier) {
                     val c = m.cameraPosition
                     c.target?.let { pick.settled(LatLng(it.latitude, it.longitude), c.zoom) }
                 }
-                m.setStyle(MAP_STYLE) {
+                val n = trial++
+                val st = "https://tiles.openfreemap.org/styles/" + if (n % 4 == 3) "liberty" else "bright"
+                m.setStyle(st) {
                     pick.mapFailed = false
-                    korean(it)
+                    android.util.Log.i("AANAVI", "TRIAL $n $st")
+                    if (n == 0) it.layers.forEach { l -> android.util.Log.i("AANAVI", "LAYER ${l.id} ${l.minZoom}-${l.maxZoom} ${(l as? SymbolLayer)?.let { s -> "${s.textField.expression} | ${s.textField.value} | ${s.textFont.value?.toList()}" }}") }
+                    if (n % 4 == 0) korean(it)
+                    if (n % 4 == 1) it.layers.filterIsInstance<SymbolLayer>().forEach { l -> if ("ref" !in l.textField.expression.toString()) l.setProperties(textField(get("name"))) }
                 }
                 map = m
             }
@@ -257,6 +262,8 @@ private fun MapCanvas(pick: MapPick, modifier: Modifier) {
     }
     AndroidView({ view }, modifier)
 }
+
+private var trial = 0
 
 /** 지명을 영어와 한글 두 줄 대신 한글로만 보여 준다. */
 private fun korean(style: Style) = style.layers.filterIsInstance<SymbolLayer>()
