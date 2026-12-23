@@ -98,17 +98,19 @@ object Drive {
         handler.postDelayed({
             TestLog.add(app, "[시험] 차 연결을 흉내 냄")
             connected(app)
-        }, REHEARSE_MS)
+        }, REHEARSE_CONNECT_MS)
         handler.postDelayed({
             TestLog.add(app, "[시험] 연결 해제를 흉내 냄")
             disconnected(app, sawIt = true)
             // 시험 때문에 진짜 연결의 팝업이 건너뛰어지지 않게 한다.
             app.lastPopupAt = 0
-        }, 2 * REHEARSE_MS)
+        }, REHEARSE_DISCONNECT_MS)
         return true
     }
 
-    const val REHEARSE_MS = 10_000L
+    // 누르고 홈 화면으로 나갈 틈은 주되, 화면을 떠난 앱이 멈춰지기 전에 끝나도록 짧게 잡는다.
+    const val REHEARSE_CONNECT_MS = 5_000L
+    const val REHEARSE_DISCONNECT_MS = 15_000L
 }
 
 /** 휴대폰 위치. 권한이 없거나 앱이 화면에 없어 못 읽으면 조용히 null이고, 추천은 기록만으로 한다. */

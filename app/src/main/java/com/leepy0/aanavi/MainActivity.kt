@@ -93,9 +93,9 @@ class MainActivity : Activity() {
                 if (!AaNotifier.post(this@MainActivity)) toast("팝업을 띄우지 못했습니다. 목적지와 알림 권한을 확인하세요")
                 refresh()
             })
-            addView(button("차 없이 연결 흉내 내기 (10초 뒤)") {
+            addView(button("차 없이 연결 흉내 내기 (5초 뒤)") {
                 toast(
-                    if (Drive.rehearse(this@MainActivity)) "10초 뒤 차 연결, 20초 뒤 해제를 흉내 냅니다. 홈 화면으로 나가 기다린 뒤 아래 기록을 확인하세요"
+                    if (Drive.rehearse(this@MainActivity)) "5초 뒤 차 연결, 15초 뒤 해제를 흉내 냅니다. 홈 화면으로 나가 기다린 뒤 아래 기록을 확인하세요"
                     else "주행 중이거나 방금 주행이 끝났습니다. 5분 뒤에 다시 눌러 주세요"
                 )
             })
