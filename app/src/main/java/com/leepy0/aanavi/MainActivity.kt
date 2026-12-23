@@ -242,21 +242,28 @@ class MainActivity : Activity() {
     private fun refreshStats() {
         stats.text = "계산 중…"
         thread {
-            val places = PlaceStore.places(this)
-            val trips = PlaceStore.trips(this)
-            val replay = Trips.backtest(places, trips, ZoneId.systemDefault())
-            val popup = Trips.shownHits(places, trips)
-            val drives = trips.count { it.connected && it.drove && !it.open }
-            val summary = buildString {
-                if (replay.drives == 0) append("아직 목적지를 아는 주행 기록이 없습니다. 차에서 팝업이나 목록으로 목적지를 고르면 쌓입니다.\n")
-                else {
-                    append("차에 연결한 주행 ${drives}번, 목적지를 아는 주행 ${replay.drives}번\n")
-                    append("지난 기록으로 되돌려 본 추천: ${rate(replay)}\n")
-                    append(if (popup.drives == 0) "실제로 띄운 팝업: 아직 없음\n" else "실제로 띄운 팝업: ${rate(popup)}\n")
-                }
-                append("\n마지막으로 잰 반응 시간\n").append(Timeline.summary(this@MainActivity))
+            val summary = runCatching { statsText() }.getOrElse {
+                TestLog.add(this, "적중률 계산 실패: ${it.javaClass.simpleName} ${it.message}")
+                "적중률을 계산하지 못했습니다. 화면을 다시 열어 보고, 계속되면 아래 기록을 알려 주세요."
             }
             runOnUiThread { if (!isFinishing) stats.text = summary }
+        }
+    }
+
+    private fun statsText(): String {
+        val places = PlaceStore.places(this)
+        val trips = PlaceStore.trips(this)
+        val replay = Trips.backtest(places, trips, ZoneId.systemDefault())
+        val popup = Trips.shownHits(places, trips)
+        val drives = trips.count { it.connected && it.drove && !it.open }
+        return buildString {
+            if (replay.drives == 0) append("아직 목적지를 아는 주행 기록이 없습니다. 차에서 팝업이나 목록으로 목적지를 고르면 쌓입니다.\n")
+            else {
+                append("차에 연결한 주행 ${drives}번, 목적지를 아는 주행 ${replay.drives}번\n")
+                append("지난 기록으로 되돌려 본 추천: ${rate(replay)}\n")
+                append(if (popup.drives == 0) "실제로 띄운 팝업: 아직 없음\n" else "실제로 띄운 팝업: ${rate(popup)}\n")
+            }
+            append("\n마지막으로 잰 반응 시간\n").append(Timeline.summary(this@MainActivity))
         }
     }
 

@@ -57,7 +57,8 @@ object Drive {
     /** 등록한 차의 블루투스가 연결됐다. Android Auto는 보통 이보다 늦게 연결되므로 그동안 기록을 읽어 둔다. */
     fun bluetoothConnected(ctx: Context) {
         Timeline.bluetoothAt = System.currentTimeMillis()
-        PlaceStore.suggestions(ctx)
+        // 미리 읽어 두는 것뿐이라, 실패해도 깨어나는 데는 지장이 없어야 한다.
+        runCatching { PlaceStore.suggestions(ctx) }
     }
 
     /** 등록한 차의 블루투스가 끊겼다. 연결 해제는 [disconnected]가 기록하고, 여기서는 그 시각이 정확하다는 것만 남긴다. */
