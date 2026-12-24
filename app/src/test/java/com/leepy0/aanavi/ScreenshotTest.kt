@@ -181,7 +181,7 @@ class ScreenshotTest {
 
     @Test
     fun carEmpty() {
-        assertEquals("지금 위치 저장", (carScreen() as MessageTemplate).actions[0].title.toString())
+        assertEquals("현재 위치 저장", (carScreen() as MessageTemplate).actions[0].title.toString())
     }
 
     private object NoActions : AppActions {

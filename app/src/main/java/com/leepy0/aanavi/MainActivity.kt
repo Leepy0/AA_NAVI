@@ -525,7 +525,7 @@ class MainActivity : ComponentActivity(), AppActions {
         when (requestCode) {
             REQ_LOCATION ->
                 if (Loc.granted(this)) afterPermission?.let(::locate)
-                else toast("정확한 위치 권한이 있어야 지금 위치를 쓸 수 있습니다")
+                else toast("정확한 위치 권한이 있어야 현재 위치를 쓸 수 있습니다")
             REQ_SETUP -> {
                 // 두 번 거절하면 시스템이 더 묻지 않으므로 설정 화면으로 안내한다.
                 val blocked = permissions.filter { !granted(it) && !shouldShowRequestPermissionRationale(it) }

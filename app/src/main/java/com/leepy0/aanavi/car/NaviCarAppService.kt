@@ -124,14 +124,14 @@ internal class SuggestScreen(ctx: CarContext) : Screen(ctx) {
     /** 추천할 곳이 없을 때. 휴대폰을 꺼내지 않고 지금 있는 곳을 저장할 수 있다. */
     private fun empty(saved: Boolean): Template = MessageTemplate.Builder(
         if (saved) "지금 추천할 다른 곳이 없습니다. 저장한 곳은 모두 이 근처입니다"
-        else "아직 저장한 곳이 없습니다. 지금 있는 곳을 저장하면 다음부터 추천합니다"
+        else "아직 저장한 곳이 없습니다. 현재 위치를 저장하면 다음부터 추천합니다"
     )
         .setTitle("AA 내비")
         .setHeaderAction(Action.APP_ICON)
         .setIcon(icon(PlaceIcon.tile(carContext, R.drawable.ic_add_pin, highlight = true)))
         .addAction(
             Action.Builder()
-                .setTitle("지금 위치 저장")
+                .setTitle("현재 위치 저장")
                 .setBackgroundColor(CarColor.BLUE)
                 .setOnClickListener(::saveHere)
                 .build()
@@ -160,7 +160,7 @@ internal class SuggestScreen(ctx: CarContext) : Screen(ctx) {
         if (near != null) return toast("이미 저장한 곳입니다: ${near.name}")
         val place = Place("${PlaceCodec.AUTO_NAME}${places.count { it.unnamed } + 1}", at.lat, at.lng, unnamed = true)
         PlaceStore.put(carContext, place)
-        TestLog.add(carContext, "[차 화면] 지금 위치 저장: ${place.key}")
+        TestLog.add(carContext, "[차 화면] 현재 위치 저장: ${place.key}")
         // 이름은 내린 뒤 휴대폰에서 묻는다.
         NameAsk.driving = true
         NameAsk.request(carContext, place)

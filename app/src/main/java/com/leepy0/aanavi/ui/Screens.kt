@@ -321,7 +321,7 @@ private fun Places(state: UiState, actions: AppActions, pickClosed: Boolean) {
         if (locating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         else Icon(painterResource(R.drawable.ic_here), null, Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
-        Text(if (locating) "위치 찾는 중…" else "지금 위치 추가")
+        Text(if (locating) "위치 찾는 중…" else "현재 위치")
     }
     FilledTonalButton(actions::addOnMap, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp), enabled = state.busy == null) {
         Icon(painterResource(R.drawable.ic_add_pin), null, Modifier.size(20.dp))

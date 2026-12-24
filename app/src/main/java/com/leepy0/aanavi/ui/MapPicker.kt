@@ -176,7 +176,7 @@ internal fun MapPicker(pick: MapPick, state: UiState, actions: AppActions, onClo
                 Icon(painterResource(R.drawable.ic_pin), null, Modifier.offset(y = (-19).dp).size(48.dp), tint = Color(0xFFD92D20))
                 SmallFloatingActionButton(actions::hereOnMap, Modifier.align(Alignment.BottomEnd).padding(16.dp).size(48.dp), CircleShape) {
                     if (state.busy == Busy.LOCATING) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else Icon(painterResource(R.drawable.ic_here), "지금 위치로 이동")
+                    else Icon(painterResource(R.drawable.ic_here), "현재 위치로 이동")
                 }
             }
             Column(Modifier.widthIn(max = 640.dp).navigationBarsPadding().padding(16.dp)) {
