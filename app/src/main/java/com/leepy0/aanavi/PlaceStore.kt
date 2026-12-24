@@ -33,6 +33,27 @@ object PlaceStore {
         savePlaces(ctx, if (list.any { it.key == p.key }) list.map { if (it.key == p.key) p else it } else list + p)
     }
 
+    /**
+     * 장소의 위치를 바꾼다. 이 장소를 골랐던 기록은 새 위치로 따라간다.
+     * @return 그 자리에 다른 장소가 이미 있거나 장소가 그새 지워졌으면 false
+     */
+    @Synchronized
+    fun move(ctx: Context, key: String, to: LatLng, address: String?): Boolean {
+        val list = places(ctx)
+        val old = list.find { it.key == key } ?: return false
+        // 앱이 주소로 붙인 이름은 새 주소로 바꾼다.
+        val moved = old.copy(name = if (old.unnamed && address != null) address else old.name, lat = to.lat, lng = to.lng, address = address)
+        if (moved.key != key && list.any { it.key == moved.key }) return false
+        savePlaces(ctx, list.map { if (it.key == key) moved else it })
+        if (moved.key != key) {
+            val all = EventCodec.moveKey(events(ctx), key, moved.key)
+            file(ctx).writeText(if (all.isEmpty()) "" else EventCodec.encode(all) + "\n")
+            cached = all
+            if (ctx.nameAskKey == key) ctx.nameAskKey = moved.key
+        }
+        return true
+    }
+
     /** 주행 기록은 남긴다. 같은 좌표로 다시 추가하면 지난 기록이 다시 쓰인다. */
     fun remove(ctx: Context, p: Place) = savePlaces(ctx, places(ctx).filter { it.key != p.key })
 

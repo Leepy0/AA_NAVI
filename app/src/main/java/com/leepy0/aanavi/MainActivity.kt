@@ -36,6 +36,7 @@ import com.leepy0.aanavi.ui.AppScreen
 import com.leepy0.aanavi.ui.Ask
 import com.leepy0.aanavi.ui.Busy
 import com.leepy0.aanavi.ui.DriveRow
+import com.leepy0.aanavi.ui.MapPick
 import com.leepy0.aanavi.ui.PlaceRow
 import com.leepy0.aanavi.ui.Record
 import com.leepy0.aanavi.ui.SetupItem
@@ -52,15 +53,24 @@ class MainActivity : ComponentActivity(), AppActions {
     private val updateUi = UpdateUi(this)
     private var state by mutableStateOf(UiState())
     private var ask by mutableStateOf<Ask?>(null)
+    private var pick by mutableStateOf<MapPick?>(null)
     private var pendingCar: BluetoothDevice? = null
+
+    /** 위치 권한을 받은 뒤 이어서 할 일 */
+    private var afterPermission: ((LatLng) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         refresh()
-        setContent { AaNaviTheme { AppScreen(state, this, ask, onAskDone = { ask = null }) } }
+        setContent { AaNaviTheme { AppScreen(state, this, ask, onAskDone = { ask = null }, pick = pick, onPickDone = ::closeMap) } }
         // 권한은 켜자마자 묻지 않는다. 첫 화면이 이유를 보여 주고, 누르면 하나씩 묻는다.
         if (savedInstanceState == null) askNameFrom(intent)
+    }
+
+    private fun closeMap() {
+        pick = null
+        state = state.copy(note = null)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -88,14 +98,15 @@ class MainActivity : ComponentActivity(), AppActions {
         val places = PlaceStore.places(this)
         val counts = Trips.history(PlaceStore.trips(this).filter { !it.open }, places).legs.groupingBy { it.dest }.eachCount()
         val suggested = suggestions.map { it.place.key }.toSet()
-        fun row(p: Place) = PlaceRow(
-            p,
-            when {
+        fun row(p: Place): PlaceRow {
+            val status = when {
                 p.unnamed -> "앱이 붙인 이름 · 이름을 정해 주세요"
                 !p.hidden && p.key !in suggested -> "지금 있는 곳"
                 else -> counts[p.key]?.let { "지금까지 ${it}번 감" } ?: "아직 간 기록 없음"
-            },
-        )
+            }
+            // 이름이 곧 주소면 되풀이하지 않는다.
+            return PlaceRow(p, listOfNotNull(p.address?.takeIf { it != p.name }, status).joinToString("\n"))
+        }
         val (hidden, shown) = places.partition { it.hidden }
         state = state.copy(
             setup = setupItems(),
@@ -376,21 +387,54 @@ class MainActivity : ComponentActivity(), AppActions {
         }
     }
 
-    /** 차 화면에 나올 이름을 정한 뒤 저장한다. */
-    private fun askNameAndAdd(suggested: String, lat: Double, lng: Double, address: String? = null) {
-        val near = PlaceStore.places(this).filter { meters(it.at, LatLng(lat, lng)) <= Trips.NEAR_METERS }.minByOrNull { meters(it.at, LatLng(lat, lng)) }
+    /** 지도에서 위치를 확인하고, 차 화면에 나올 이름을 정한 뒤 저장한다. */
+    private fun openAdd(suggested: String, at: LatLng, ready: Boolean = true, zoom: Double = MapPick.CLOSE) {
+        state = state.copy(note = null)
+        pick = MapPick("위치 확인", "이 위치로 추가", at, ready, zoom) { to, address -> askNameAndAdd(suggested, to, address) }
+    }
+
+    private fun askNameAndAdd(suggested: String, at: LatLng, address: String?) {
+        val near = PlaceStore.places(this).filter { meters(it.at, at) <= Trips.NEAR_METERS }.minByOrNull { meters(it.at, at) }
         val detail = listOfNotNull(address, near?.let { "바로 근처에 저장한 곳이 있습니다: ${it.name}" }).joinToString("\n").ifEmpty { null }
         ask = Ask.Name("장소 이름", suggested, detail) { text ->
-            val p = Place(PlaceCodec.clean(text), lat, lng)
+            val p = Place(PlaceCodec.clean(text), at.lat, at.lng, address = address)
             PlaceStore.put(this, p)
             TestLog.add(this, "목적지 추가: ${p.name} ${p.key}")
-            refresh()
+            placesChanged()
         }
     }
 
+    private fun placesChanged() {
+        pick = null
+        refresh()
+        NameAsk.retryAddresses(this) { if (!isFinishing) refresh() }
+    }
+
+    override fun addOnMap() {
+        // 어디인지 모르고 시작한 지도는 사용자가 움직이거나 검색해야 저장할 수 있다.
+        val near = Loc.last(this) ?: PlaceStore.places(this).firstOrNull()?.at
+        openAdd("", near ?: SEOUL, ready = false, zoom = if (near == null) 10.0 else MapPick.CLOSE)
+    }
+
+    override fun move(p: Place) {
+        state = state.copy(note = null)
+        pick = MapPick("${p.name} 위치 바꾸기", "이 위치로 바꾸기", p.at, ready = false, address = p.address) { to, address ->
+            if (!PlaceStore.move(this, p.key, to, address)) return@MapPick note("그 자리에 이미 저장한 곳이 있습니다. 조금 옮겨 주세요.")
+            TestLog.add(this, "위치 바꿈: ${p.name} ${p.key} → ${to.lat}, ${to.lng}")
+            // 떠 있던 알림은 예전 위치를 가리킨다.
+            NameAsk.cancel(this)
+            placesChanged()
+            toast("'${p.name}' 위치를 바꿨습니다")
+        }
+    }
+
+    override fun search(text: String) = findPlace(text) { openAdd(if (PlaceCodec.parseLatLng(text) == null) text else "", it) }
+
+    override fun searchOnMap(text: String) = findPlace(text) { pick?.moveTo(it) }
+
     /** 검색 결과가 여러 개면 고르게 한다. Geocoder는 블로킹이라 백그라운드에서 부른다. */
-    override fun search(text: String) {
-        PlaceCodec.parseLatLng(text)?.let { (lat, lng) -> return askNameAndAdd("", lat, lng) }
+    private fun findPlace(text: String, onFound: (LatLng) -> Unit) {
+        PlaceCodec.parseLatLng(text)?.let { (lat, lng) -> return onFound(LatLng(lat, lng)) }
         if (!Geocoder.isPresent()) return toast("이 휴대폰은 주소 검색을 지원하지 않습니다")
         state = state.copy(busy = Busy.SEARCHING, note = null)
         thread {
@@ -402,12 +446,11 @@ class MainActivity : ComponentActivity(), AppActions {
                 if (isFinishing) return@runOnUiThread
                 state = state.copy(busy = null)
                 val results = found.getOrElse { return@runOnUiThread note("검색하지 못했습니다. 인터넷 연결을 확인하고 다시 시도하세요.") }
+                fun choose(i: Int) = onFound(LatLng(results[i].latitude, results[i].longitude))
                 when (results.size) {
                     0 -> note("'$text' 검색 결과가 없습니다. 도로명 주소로 다시 검색해 보세요.")
-                    1 -> askNameAndAdd(text, results[0].latitude, results[0].longitude, results[0].label())
-                    else -> ask = Ask.Choose("어느 곳인가요?", results.map { it.label() to null }) { i ->
-                        askNameAndAdd(text, results[i].latitude, results[i].longitude, results[i].label())
-                    }
+                    1 -> choose(0)
+                    else -> ask = Ask.Choose("어느 곳인가요?", results.map { it.label() to null }, onPick = ::choose)
                 }
             }
         }
@@ -415,8 +458,13 @@ class MainActivity : ComponentActivity(), AppActions {
 
     private fun Address.label(): String = getAddressLine(0) ?: featureName ?: "$latitude, $longitude"
 
-    override fun addHere() {
+    override fun addHere() = locate { openAdd("", it) }
+
+    override fun hereOnMap() = locate { pick?.moveTo(it) }
+
+    private fun locate(onFound: (LatLng) -> Unit) {
         if (!Loc.granted(this)) {
+            afterPermission = onFound
             requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
             return
         }
@@ -426,7 +474,7 @@ class MainActivity : ComponentActivity(), AppActions {
             note("위치를 찾지 못했습니다. 휴대폰의 위치가 켜져 있는지 확인하고 다시 눌러 주세요.")
         }) {
             state = state.copy(busy = null)
-            if (!isFinishing) askNameAndAdd("", it.lat, it.lng)
+            if (!isFinishing) onFound(it)
         }
     }
 
@@ -469,8 +517,8 @@ class MainActivity : ComponentActivity(), AppActions {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         when (requestCode) {
             REQ_LOCATION ->
-                if (Loc.granted(this)) addHere()
-                else toast("정확한 위치 권한이 있어야 지금 위치를 추가할 수 있습니다")
+                if (Loc.granted(this)) afterPermission?.let(::locate)
+                else toast("정확한 위치 권한이 있어야 지금 위치를 쓸 수 있습니다")
             REQ_SETUP -> {
                 // 두 번 거절하면 시스템이 더 묻지 않으므로 설정 화면으로 안내한다.
                 val blocked = permissions.filter { !granted(it) && !shouldShowRequestPermissionRationale(it) }
@@ -494,14 +542,15 @@ class MainActivity : ComponentActivity(), AppActions {
         const val REQ_EXPORT = 3
         const val REQ_IMPORT = 4
         const val RECENT = 20
-        const val PRIVACY_URL = "https://github.com/Leepy0/AA_NAVI/blob/dd346aba3d16e244ded2a5fdef902746c7bd9a42/PRIVACY.md"
+        val SEOUL = LatLng(37.5663, 126.9779)
+        const val PRIVACY_URL = "https://github.com/Leepy0/AA_NAVI/blob/2ebfa9733704a982fca57c3e0d268fd51b4a6860/PRIVACY.md"
 
         // Google Play가 요구하는 안내문. 권한을 묻기 전에 앱 안에서 보여 준다.
         const val ALWAYS_LOCATION_NOTICE =
             "AA 내비는 앱이 닫혀 있거나 사용 중이 아닐 때에도 위치 데이터를 수집합니다.\n\n" +
                 "차(Android Auto)에 연결될 때와 연결이 끊길 때 그 순간의 위치를 한 번씩 읽어, 주행의 출발지와 도착지로 기록합니다. " +
                 "이 기록은 다음에 차에 탈 때 갈 만한 목적지를 추천하고 자주 주차하는 곳을 찾는 데에만 씁니다.\n\n" +
-                "주행 기록은 이 휴대폰 안에만 저장합니다. 자주 주차한 곳을 새로 저장할 때만, 주소로 이름을 붙이려고 그곳의 좌표를 휴대폰의 주소 검색 서비스(Google)로 보냅니다.\n\n" +
+                "주행 기록은 이 휴대폰 안에만 저장합니다. 저장한 장소의 주소를 찾을 때만 그곳의 좌표를 휴대폰의 주소 검색 서비스(Google)로 보냅니다.\n\n" +
                 "다음 화면에서 '항상 허용'을 고르면 켜지고, 휴대폰 설정에서 언제든 끌 수 있습니다."
     }
 }

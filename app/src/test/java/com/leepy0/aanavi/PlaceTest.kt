@@ -28,7 +28,7 @@ class PlaceTest {
 
     @Test
     fun `이름 표시와 아이콘은 저장했다 읽어도 같다`() {
-        val list = listOf(HOME, Place("세종대로 110", 37.4, 127.1, auto = true, unnamed = true), GYM.copy(icon = PlaceIcon.SHOP, hidden = true))
+        val list = listOf(HOME, Place("세종대로 110", 37.4, 127.1, auto = true, unnamed = true), GYM.copy(icon = PlaceIcon.SHOP, hidden = true), MART.copy(address = "경충대로 2091"))
         assertEquals(list, PlaceCodec.decodePlaces(PlaceCodec.encodePlaces(list)))
     }
 
@@ -46,6 +46,18 @@ class PlaceTest {
         assertEquals("부발읍 경충대로 2091", shortAddress("대한민국 경기도 이천시 부발읍 경충대로 2091"))
         assertEquals("한누리대로 2130", shortAddress("대한민국 세종특별자치시 한누리대로 2130"))
         assertNull(shortAddress("대한민국 서울특별시"))
+    }
+
+    @Test
+    fun `위치를 고치면 그곳을 골랐던 기록이 따라간다`() {
+        val moved = HOME.copy(lat = 37.61, lng = 127.21)
+        val events = commute(5)
+        val after = EventCodec.moveKey(events, HOME.key, moved.key)
+        val picks = { list: List<Event>, key: String -> list.count { it is Pick && it.key == key } }
+        assertEquals(picks(events, HOME.key), picks(after, moved.key))
+        assertEquals(0, picks(after, HOME.key))
+        assertEquals(picks(events, WORK.key), picks(after, WORK.key))
+        assertEquals(listOf(Shown(1, listOf(WORK.key, moved.key))), EventCodec.moveKey(listOf(Shown(1, listOf(WORK.key, HOME.key))), HOME.key, moved.key))
     }
 
     @Test
