@@ -46,6 +46,8 @@ class NaviCarAppService : CarAppService() {
         private var root: SuggestScreen? = null
 
         override fun onCreateScreen(intent: Intent): Screen = SuggestScreen(carContext).also {
+            // 이 앱의 차 화면이 열렸으면 같은 추천이 화면에 있으니 팝업을 다시 띄우지 않는다.
+            AaNotifier.cancel(carContext)
             root = it
             it.guideTo(intent.getStringExtra(AaNotifier.EXTRA_PLACE), intent.getIntExtra(AaNotifier.EXTRA_RANK, 0))
         }

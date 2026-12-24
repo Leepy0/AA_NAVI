@@ -35,7 +35,8 @@ enum class NavFormat(val label: String, val viaPhone: Boolean = false) {
             when (this) {
                 COORD, PHONE -> "geo:$at"
                 COORD_NAME -> "geo:$at?q=$at(${Uri.encode(p.name)})"
-                NAVIGATION -> "geo:$at?q=${Uri.encode(p.name)}&mode=d&intent=navigation"
+                // q에 이름을 넣으면 내비가 "집" 같은 이름으로 검색하므로 좌표를 넣는다.
+                NAVIGATION -> "geo:0,0?q=$at&mode=d&intent=navigation"
             }
         )
     }

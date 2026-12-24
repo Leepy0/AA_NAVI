@@ -99,6 +99,11 @@ object PlaceStore {
         get() = prefs(this).getBoolean("popupDirect", true)
         set(value) = prefs(this).edit().putBoolean("popupDirect", value).apply()
 
+    /** 차 화면 팝업을 누르기 전까지 얼마 동안 다시 띄울지 */
+    var Context.popupKeep: PopupKeep
+        get() = PopupKeep.entries.find { it.name == prefs(this).getString("popupKeep", null) } ?: PopupKeep.HALF_MINUTE
+        set(value) = prefs(this).edit().putString("popupKeep", value.name).apply()
+
     /** 이름을 물어볼 장소의 키. 알림을 띄우면 비운다. */
     var Context.nameAskKey: String?
         get() = prefs(this).getString("nameAsk", null)

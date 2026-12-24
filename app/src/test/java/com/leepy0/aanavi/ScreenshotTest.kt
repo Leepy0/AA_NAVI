@@ -204,6 +204,7 @@ class ScreenshotTest {
         override fun rehearse() = Unit
         override fun setFormat(f: NavFormat) = Unit
         override fun setPopupDirect(on: Boolean) = Unit
+        override fun setPopupKeep(keep: PopupKeep) = Unit
         override fun overlaySettings() = Unit
         override fun clearLog() = Unit
     }

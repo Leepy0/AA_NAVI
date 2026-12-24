@@ -30,6 +30,7 @@ import com.leepy0.aanavi.PlaceStore.carLater
 import com.leepy0.aanavi.PlaceStore.carWatched
 import com.leepy0.aanavi.PlaceStore.navFormat
 import com.leepy0.aanavi.PlaceStore.popupDirect
+import com.leepy0.aanavi.PlaceStore.popupKeep
 import com.leepy0.aanavi.ui.AaNaviTheme
 import com.leepy0.aanavi.ui.AppActions
 import com.leepy0.aanavi.ui.AppScreen
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity(), AppActions {
             log = TestLog.read(this),
             format = navFormat,
             popupDirect = popupDirect,
+            popupKeep = popupKeep,
             overlay = Settings.canDrawOverlays(this),
             version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
             canUpdate = updateUi.available,
@@ -502,6 +504,11 @@ class MainActivity : ComponentActivity(), AppActions {
 
     override fun setPopupDirect(on: Boolean) {
         popupDirect = on
+        refresh()
+    }
+
+    override fun setPopupKeep(keep: PopupKeep) {
+        popupKeep = keep
         refresh()
     }
 

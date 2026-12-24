@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import com.leepy0.aanavi.HitRate
 import com.leepy0.aanavi.NavFormat
 import com.leepy0.aanavi.Place
+import com.leepy0.aanavi.PopupKeep
 import com.leepy0.aanavi.R
 import com.leepy0.aanavi.Suggestion
 import com.leepy0.aanavi.shownIcon
@@ -130,6 +131,7 @@ data class UiState(
     val log: String = "",
     val format: NavFormat = NavFormat.COORD,
     val popupDirect: Boolean = true,
+    val popupKeep: PopupKeep = PopupKeep.HALF_MINUTE,
     val overlay: Boolean = false,
     val version: String = "",
     val canUpdate: Boolean = false,
@@ -168,6 +170,7 @@ interface AppActions {
     fun rehearse()
     fun setFormat(f: NavFormat)
     fun setPopupDirect(on: Boolean)
+    fun setPopupKeep(keep: PopupKeep)
     fun overlaySettings()
     fun clearLog()
 }
@@ -429,15 +432,7 @@ private fun Tools(state: UiState, actions: AppActions) {
     Section("차에서 안내를 요청하는 방식", first = true)
     Muted("네이버 지도가 바로 안내를 시작하지 않을 때 바꿔 보세요. 팝업과 차 화면이 다음부터 이 방식을 씁니다.", Modifier.padding(start = 4.dp, bottom = 8.dp))
     Panel {
-        NavFormat.entries.forEach { f ->
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.RadioButton) { actions.setFormat(f) }.heightIn(min = 56.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(f == state.format, { actions.setFormat(f) })
-                Text(f.label, style = MaterialTheme.typography.bodyLarge)
-            }
-        }
+        NavFormat.entries.forEach { f -> Choice(f.label, f == state.format) { actions.setFormat(f) } }
         Line()
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -451,6 +446,9 @@ private fun Tools(state: UiState, actions: AppActions) {
         Muted("방식 4는 '다른 앱 위에 표시'를 허용해야 합니다.", Modifier.padding(start = 4.dp, top = 12.dp, bottom = 8.dp))
         ToolButton("다른 앱 위에 표시 설정 열기", actions::overlaySettings)
     }
+    Section("차 화면 팝업을 다시 띄우는 시간")
+    Muted("Android Auto는 팝업을 잠깐만 보여 줍니다. 누르거나 닫기 전까지 7초마다 다시 띄웁니다.", Modifier.padding(start = 4.dp, bottom = 8.dp))
+    Panel { PopupKeep.entries.forEach { k -> Choice(k.label, k == state.popupKeep) { actions.setPopupKeep(k) } } }
     Section("시험")
     ToolButton("차 화면에 추천 팝업 띄우기", actions::testPopup)
     ToolButton("차 없이 연결 흉내 내기 (5초 뒤)", actions::rehearse)
@@ -467,6 +465,18 @@ private fun Tools(state: UiState, actions: AppActions) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+/** 여럿 중 하나를 고르는 줄 */
+@Composable
+private fun Choice(label: String, selected: Boolean, onPick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.RadioButton, onClick = onPick).heightIn(min = 56.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected, onPick)
+        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
