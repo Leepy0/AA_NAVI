@@ -29,6 +29,7 @@ import com.leepy0.aanavi.ui.PlaceRow
 import com.leepy0.aanavi.ui.Record
 import com.leepy0.aanavi.ui.SetupItem
 import com.leepy0.aanavi.ui.UiState
+import com.leepy0.aanavi.ui.UpdateNotice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -91,6 +92,10 @@ class ScreenshotTest {
     @Test fun homeDark() = shot("home-dark", dark = true)
 
     @Test fun homeProblem() = shot("home-problem", state.copy(setup = listOf(state.setup[0].copy(ok = false))))
+
+    @Test fun homeUpdate() = shot("home-update", state.copy(update = UpdateNotice("새 버전이 나왔습니다 (0.4.3)", "받는 동안에도 앱을 계속 쓸 수 있습니다.", "업데이트")))
+
+    @Test fun homeUpdating() = shot("home-updating", state.copy(update = UpdateNotice("업데이트를 받는 중입니다", "다 받으면 여기에서 적용할 수 있습니다.", progress = 0.4f)), dark = true)
 
     @Test fun homeEmpty() = shot("home-empty", state.copy(suggestions = emptyList(), places = emptyList()))
 

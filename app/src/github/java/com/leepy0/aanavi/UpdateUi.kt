@@ -3,12 +3,11 @@ package com.leepy0.aanavi
 import android.app.Activity
 import android.app.AlertDialog
 import android.widget.Toast
+import com.leepy0.aanavi.ui.UpdateNotice
 import kotlin.concurrent.thread
 
-/** GitHub 배포판의 업데이트 화면. Play 배포판은 src/play의 같은 이름 파일을 쓴다. */
-class UpdateUi(private val activity: Activity) {
-    val available = true
-
+/** GitHub 배포판의 업데이트 화면. 대화상자로 묻고 첫 화면 카드([UpdateNotice])는 쓰지 않는다. Play 배포판은 src/play의 같은 이름 파일을 쓴다. */
+class UpdateUi(private val activity: Activity, @Suppress("UNUSED_PARAMETER") onNotice: (UpdateNotice?) -> Unit) {
     /** 앱을 연 뒤 한 번만 확인한다. */
     fun autoCheck() {
         if (Updater.autoChecked) return

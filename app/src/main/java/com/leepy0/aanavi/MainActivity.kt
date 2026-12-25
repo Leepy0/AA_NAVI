@@ -51,7 +51,7 @@ import kotlin.concurrent.thread
 
 /** 휴대폰 화면의 상태를 모으고, 화면에서 누른 일을 처리한다. 그리는 것은 ui/Screens.kt */
 class MainActivity : ComponentActivity(), AppActions {
-    private val updateUi = UpdateUi(this)
+    private val updateUi = UpdateUi(this, onNotice = { state = state.copy(update = it) })
     private var state by mutableStateOf(UiState())
     private var ask by mutableStateOf<Ask?>(null)
     private var pick by mutableStateOf<MapPick?>(null)
@@ -121,7 +121,6 @@ class MainActivity : ComponentActivity(), AppActions {
             popupKeep = popupKeep,
             overlay = Settings.canDrawOverlays(this),
             version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(),
-            canUpdate = updateUi.available,
         )
         refreshRecord()
     }
@@ -550,7 +549,7 @@ class MainActivity : ComponentActivity(), AppActions {
         const val REQ_IMPORT = 4
         const val RECENT = 20
         val SEOUL = LatLng(37.5663, 126.9779)
-        const val PRIVACY_URL = "https://github.com/Leepy0/AA_NAVI/blob/2ebfa9733704a982fca57c3e0d268fd51b4a6860/PRIVACY.md"
+        const val PRIVACY_URL = "https://github.com/Leepy0/AA_NAVI/blob/87eeaba092fce465aca679a213ab103ce2121d0f/PRIVACY.md"
 
         // Google Play가 요구하는 안내문. 권한을 묻기 전에 앱 안에서 보여 준다.
         const val ALWAYS_LOCATION_NOTICE =

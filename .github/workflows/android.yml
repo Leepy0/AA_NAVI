@@ -1,7 +1,7 @@
 # 테스트 → 빌드 → (조건이 맞으면) 정식 릴리스 vX.Y.Z
 #
 # 릴리스 조건(모두 만족):
-#   - 기본 브랜치(main)로 push 또는 수동 실행 — 다른 브랜치의 테스트 빌드가 정식 릴리스가 되지 않게
+#   - 기본 브랜치(main)에서 수동 실행(workflow_dispatch) — push만으로는 빌드와 테스트만 한다
 #   - 서명 키 Secrets(AA_NAVI_KEYSTORE_BASE64, AA_NAVI_KEYSTORE_PASSWORD)가 있음 — 같은 키여야 설치된 앱이 업데이트됨
 #   - version.properties의 versionName에 해당하는 태그 vX.Y.Z가 아직 없음(같은 버전으로 다시 릴리스하지 않음)
 #   - 기존 최신 v* 태그보다 버전이 높음
@@ -75,7 +75,7 @@ jobs:
         env:
           AA_NAVI_KEYSTORE: ${{ steps.signing.outputs.keystore }}
           AA_NAVI_KEYSTORE_PASSWORD: ${{ secrets.AA_NAVI_KEYSTORE_PASSWORD }}
-        run: ./gradlew --no-configuration-cache :app:testGithubDebugUnitTest :app:assembleGithubRelease :app:bundlePlayRelease
+        run: ./gradlew --no-configuration-cache :app:testGithubDebugUnitTest :app:testPlayDebugUnitTest --tests '*UpdateUiTest' :app:assembleGithubRelease :app:bundlePlayRelease
 
       - name: Upload test reports
         if: failure()
@@ -130,6 +130,8 @@ jobs:
           publish=false
           if [ "$SIGNED" != "true" ]; then
             echo "서명 키가 없어 릴리스하지 않습니다."
+          elif [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+            echo "push 빌드는 릴리스하지 않습니다. 릴리스하려면 Actions에서 수동 실행하세요."
           elif [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
             echo "::notice title=릴리스 건너뜀::정식 릴리스는 기본 브랜치($DEFAULT_BRANCH)에서만 만듭니다. 이 브랜치 빌드는 Actions 아티팩트로 받을 수 있습니다."
           elif git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null 2>&1; then

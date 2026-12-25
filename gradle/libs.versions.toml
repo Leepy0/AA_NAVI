@@ -4,9 +4,11 @@ agp = "9.4.1"
 carApp = "1.7.0"
 composeBom = "2026.12.00"
 coreKtx = "1.19.1"
+fragment = "1.8.9"
 junit = "4.13.2"
 kotlin = "2.5.0"
 maplibre = "13.8.1"
+playAppUpdate = "2.1.0"
 robolectric = "4.18.1"
 
 [libraries]
@@ -18,8 +20,10 @@ androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
 androidx-compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
+androidx-fragment = { module = "androidx.fragment:fragment", version.ref = "fragment" }
 maplibre = { module = "org.maplibre.gl:android-sdk-opengl", version.ref = "maplibre" }
 junit = { module = "junit:junit", version.ref = "junit" }
+play-app-update = { module = "com.google.android.play:app-update", version.ref = "playAppUpdate" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 
 [plugins]

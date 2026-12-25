@@ -134,12 +134,16 @@ data class UiState(
     val popupKeep: PopupKeep = PopupKeep.HALF_MINUTE,
     val overlay: Boolean = false,
     val version: String = "",
-    val canUpdate: Boolean = false,
+    /** 첫 화면에 보여 줄 업데이트. 없으면 null */
+    val update: UpdateNotice? = null,
     /** 끝나기를 기다리는 일 */
     val busy: Busy? = null,
     /** 장소를 추가하지 못한 이유 */
     val note: String? = null,
 )
+
+/** 업데이트가 있거나, 받는 중이거나, 적용을 기다린다는 알림. [action]이 없으면 누를 일이 없다. */
+data class UpdateNotice(val title: String, val detail: String, val action: String? = null, val progress: Float? = null)
 
 enum class Busy { LOCATING, SEARCHING }
 
@@ -255,6 +259,7 @@ private fun Home(state: UiState, actions: AppActions, toPlaces: () -> Unit) {
         Spacer(Modifier.width(8.dp))
         Text("차에 타면 추천이 자동으로 뜹니다", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    state.update?.let { Update(it, actions::update) }
     val first = state.suggestions.firstOrNull()
     if (first == null) {
         val none = state.places.isEmpty()
@@ -307,6 +312,29 @@ private fun Problem(item: SetupItem) = Surface(
         ) { Text(item.action) }
         item.onLater?.let {
             TextButton(it, Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onTertiaryContainer)) { Text("나중에") }
+        }
+    }
+}
+
+@Composable
+private fun Update(notice: UpdateNotice, onClick: () -> Unit) = Surface(
+    Modifier.fillMaxWidth().padding(bottom = 16.dp),
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+) {
+    Column(Modifier.padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_update), null)
+            Spacer(Modifier.width(8.dp))
+            Text(notice.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        Text(notice.detail, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
+        notice.progress?.let {
+            LinearProgressIndicator({ it }, Modifier.fillMaxWidth().padding(top = 12.dp).height(8.dp), drawStopIndicator = {})
+        }
+        notice.action?.let {
+            Button(onClick, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp)) { Text(it) }
         }
     }
 }
@@ -418,13 +446,10 @@ private fun Settings(state: UiState, actions: AppActions, toTools: () -> Unit) {
     Panel {
         Item(R.drawable.ic_shield, "개인정보", "주행 기록은 이 휴대폰에만 저장", quiet = true, onClick = actions::privacy) { Chevron() }
         Line()
-        if (state.canUpdate) {
-            Item(R.drawable.ic_update, "업데이트 확인", "현재 버전 ${state.version}", quiet = true, onClick = actions::update) { Chevron() }
-            Line()
-        }
+        Item(R.drawable.ic_update, "업데이트 확인", "현재 버전 ${state.version}", quiet = true, onClick = actions::update) { Chevron() }
+        Line()
         Item(R.drawable.ic_tools, "시험 도구", "안내 방식, 연결 흉내, 상세 기록", quiet = true, onClick = toTools) { Chevron() }
     }
-    if (!state.canUpdate) Muted("버전 ${state.version}", Modifier.padding(start = 4.dp, top = 16.dp))
 }
 
 @Composable

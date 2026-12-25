@@ -47,7 +47,7 @@ android {
         }
     }
 
-    // github: GitHub Releases APK(자체 업데이트 포함). play: Google Play AAB(자체 업데이트와 설치 권한 없음).
+    // github: GitHub Releases APK(자체 업데이트 포함). play: Google Play AAB(Play 인앱 업데이트, 설치 권한 없음).
     flavorDimensions += "store"
     productFlavors {
         create("github") { dimension = "store" }
@@ -74,6 +74,7 @@ android {
             all {
                 it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
                 it.maxHeapSize = "3g"
+                it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             }
         }
     }
@@ -91,6 +92,9 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.material3)
     implementation(libs.maplibre)
+    "playImplementation"(libs.play.app.update)
+    // Play 라이브러리가 끌고 오는 옛 Fragment는 업데이트 창 결과를 받는 방식과 맞지 않는다(lint 오류).
+    "playImplementation"(libs.androidx.fragment)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)

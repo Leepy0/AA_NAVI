@@ -10,7 +10,7 @@ Android Auto 연결 직후 차 화면에 목적지 추천 팝업을 띄우고, �
 
 ### Google Play 내부 테스트
 
-실차의 차 화면 기능은 Google Play로 설치한 앱에서만 허용된다([Android 문서](https://developer.android.com/training/cars/testing)). Play에는 자체 업데이트를 뺀 `play` 빌드를 올린다.
+실차의 차 화면 기능은 Google Play로 설치한 앱에서만 허용된다([Android 문서](https://developer.android.com/training/cars/testing)). Play에는 GitHub 자체 업데이트 대신 Google Play 인앱 업데이트를 넣은 `play` 빌드를 올린다.
 
 1. Actions 실행 결과의 `AA_NAVI-play-<커밋>` 아티팩트를 받아 압축을 풀면 `.aab`가 나온다. 로컬 빌드는 `./gradlew :app:bundlePlayRelease`.
 2. Play Console의 내부 테스트 트랙에 `.aab`를 올린다. 올릴 때마다 `versionName`이 이전보다 높아야 한다.
@@ -44,8 +44,15 @@ Android Auto 연결 직후 차 화면에 목적지 추천 팝업을 띄우고, �
 
 `ScreenshotTest`가 휴대폰 화면을 예시 자료로 그려 `app/build/screenshots`에 남기고, 차 화면 템플릿이 만들어지는지 확인한다. CI는 이 그림을 `screenshots` 아티팩트로 올린다. 출시 빌드는 크기를 줄이려고 쓰지 않는 코드와 64비트 ARM이 아닌 지도 파일을 빼므로, x86 에뮬레이터에서 볼 때는 `-PemulatorAbi`를 붙여 빌드하고 지도 글자가 나오게 에뮬레이터를 `-gpu swangle_indirect`로 켠다. 차 화면의 실제 모양은 Android Auto가 그리므로 차나 [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu)에서 봐야 한다.
 
-## 자동 업데이트
+## 업데이트
 
-- `version.properties`의 `versionName`을 올려 main에 push하면 CI(`.github/workflows/android.yml`)가 `vX.Y.Z` 릴리스를 만든다. 자산은 `AA_NAVI.apk`, `.sha256`, `AA_NAVI.json`.
+### Google Play 배포판
+
+- 앱을 열 때마다 [Play 인앱 업데이트](https://developer.android.com/guide/playcore/in-app-updates)로 새 버전을 확인해 첫 화면에 카드로 보여 준다(`src/play`의 `UpdateUi.kt`). 앱을 쓰는 동안 받고, `다시 시작해 적용`을 누를 때만 설치한다. 설정의 `업데이트 확인`도 같은 일을 한다.
+- Play에서 설치한 앱에서만 동작한다. 확인하려면 이 기능이 든 버전을 Play로 설치한 뒤, 더 높은 버전을 같은 트랙에 올린다.
+
+### GitHub 배포판
+
+- `version.properties`의 `versionName`을 올려 main에 push한 뒤 Actions에서 `Android`를 main으로 수동 실행하면 CI(`.github/workflows/android.yml`)가 `vX.Y.Z` 릴리스를 만든다. 자산은 `AA_NAVI.apk`, `.sha256`, `AA_NAVI.json`.
 - 앱은 열 때마다 `releases/latest/download/AA_NAVI.json`을 확인해 새 버전이면 묻고, SHA-256이 맞을 때만 시스템 설치 화면을 연다.
 - 서명 키는 저장소 밖에 있다. CI는 Secrets `AA_NAVI_KEYSTORE_BASE64`, `AA_NAVI_KEYSTORE_PASSWORD`를 쓴다. 키를 잃으면 설치본을 업데이트할 수 없으니 백업한다.
